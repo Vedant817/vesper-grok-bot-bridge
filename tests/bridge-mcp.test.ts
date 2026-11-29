@@ -19,9 +19,13 @@ it.each(['/mcp', '/sse'])('exposes the actual bridge workflow over %s without an
   try {
     const tools = await client.client.listTools();
     expect(tools.tools.some(t => t.name === 'agent_attach')).toBe(true);
-    expect(['agent_dispatch', 'agent_monitor', 'agent_wait'].every(name => tools.tools.some(t => t.name === name))).toBe(true);
+    expect(['agent_dispatch', 'agent_monitor', 'agent_wait', 'agent_capabilities'].every(name => tools.tools.some(t => t.name === name))).toBe(true);
     expect(tools.tools.some(t => t.name === 'question_resolve')).toBe(false);
-    const catalog = await client.call<any[]>('agent_discover', {}); expect(catalog.find(p => p.id === 'codex')?.models).toEqual(['fixture']);
+    const capabilities = await client.call<any>('agent_capabilities', {});
+    expect(capabilities.routes.t3).toMatchObject({ available: false, tools: [] });
+    expect(capabilities.routes.bridge.tools).toContain('agent_dispatch');
+    const compact = await client.call<any>('agent_discover', { detail: 'compact' });
+    expect(compact.find((p: any) => p.id === 'codex')?.models).toEqual(['fixture']);
     const input = { provider: 'codex', model: 'fixture', directory: repository, task: 'Inspect fixture', requestId: 'stable-request' };
     await expect(client.call('agent_start', { ...input, model: 'unavailable' })).rejects.toThrow('Requested model');
     const session = await client.call<any>('agent_start', input);
