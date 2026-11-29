@@ -43,5 +43,6 @@ The worker must verify each branch with the T3 Tots Node/Python tests, the manif
 | 1 | `fix/t3listen-dry-run` | [#59](https://github.com/Deepusleepy/t3-tots/pull/59) |
 | 2 | `fix/scan-private-fixtures` | [#60](https://github.com/Deepusleepy/t3-tots/pull/60) |
 | 3 | `fix/t3ctl-redaction` | [#61](https://github.com/Deepusleepy/t3-tots/pull/61) |
+| 4 | `fix/runtime-host-validation` | [#62](https://github.com/Deepusleepy/t3-tots/pull/62) |
 
-PR #59 changes `tools/t3listen`, its regression test, `manifest.json` and the `t3-install-tools` pin. It records the known `check.sh` public-safety limitation, which PR #60 addresses. PR #60 is scanner/test only and does not add the CI scan, which remains a separate fix. PR #61 adds `tools/redact.js` and applies it across `t3ctl`; it is the largest of the queue because it adds the shared module, tests and install metadata.
+PR #59 changes `tools/t3listen`, its regression test, `manifest.json` and the `t3-install-tools` pin. It records the known `check.sh` public-safety limitation, which PR #60 addresses. PR #60 is scanner/test only and does not add the CI scan, which remains a separate fix. PR #61 adds `tools/redact.js` and applies it across `t3ctl`; it is the largest of the queue because it adds the shared module, tests and install metadata. PR #62 validates `server-runtime.json` and refuses non-loopback token sends by default.
