@@ -26,3 +26,5 @@ The compact [thread-summary.html](thread-summary.html) is the theme-native versi
 - No live T3 Code instance, Grok Bot account, or real credential was used. POSIX file modes and launchd/systemd are code inspection, not execution.
 
 The Markdown files contain the full evidence, file:line references, threat model, and contribution plan. The HTML files are self-contained visual summaries; they link back to the Markdown.
+
+The one-fix-per-PR handoff is tracked in [../T3_TOTS_CONTRIBUTION.md](../T3_TOTS_CONTRIBUTION.md).
