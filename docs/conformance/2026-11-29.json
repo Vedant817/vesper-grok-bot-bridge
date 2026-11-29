@@ -1,0 +1,236 @@
+{
+  "environment": {
+    "node": "v22.23.3",
+    "platform": "win32",
+    "temp": true
+  },
+  "fixtures": {
+    "discovery": [
+      {
+        "id": "codex",
+        "available": true,
+        "protocol": "codex",
+        "models": [
+          "gpt-6.2-sol",
+          "gpt-6.2-astra",
+          "gpt-6.1-terra",
+          "gpt-6.1-sol",
+          "gpt-6-astra",
+          "gpt-6-sol",
+          "gpt-6-luna",
+          "gpt-5.6-sol",
+          "gpt-5.6-terra",
+          "gpt-5.6-luna"
+        ]
+      },
+      {
+        "id": "opencode",
+        "available": true,
+        "protocol": "acp",
+        "acpVersion": 1,
+        "models": [
+          "cline-pass/cline-pass/deepseek-v4-pro",
+          "cline-pass/cline-pass/deepseek-v4.1-flash",
+          "cline-pass/cline-pass/deepseek-v4.1-flash-1017",
+          "cline-pass/cline-pass/glm-5.3",
+          "cline-pass/cline-pass/glm-5.3-flash",
+          "cline-pass/cline-pass/kimi-k3",
+          "cline-pass/cline-pass/kimi-k3.1-pro",
+          "cline-pass/cline-pass/mimo-v2.6-flash",
+          "cline-pass/cline-pass/mimo-v2.6-pro",
+          "cline-pass/cline-pass/minimax-m3",
+          "cline-pass/cline-pass/minimax-m3.1-flash",
+          "cline-pass/cline-pass/muse-spark-1.3-contributor",
+          "cline-pass/cline-pass/qwen3.7-max",
+          "cline-pass/cline-pass/qwen3.7-plus",
+          "cline-pass/cline-pass/qwen3.8-max",
+          "kilo/aion-labs/aion-2.0",
+          "kilo/aion-labs/aion-3.0",
+          "kilo/aion-labs/aion-3.0-mini",
+          "kilo/aion-labs/aion-3.5",
+          "kilo/aion-labs/aion-3.5-mini",
+          "kilo/aion-labs/aion-rp-llama-3.1-8b",
+          "kilo/amazon/nova-2-lite-v1",
+          "kilo/amazon/nova-lite",
+          "kilo/amazon/nova-lite-v1",
+          "kilo/amazon/nova-micro",
+          "kilo/amazon/nova-micro-v1",
+          "kilo/amazon/nova-pro",
+          "kilo/amazon/nova-pro-v1",
+          "kilo/anthracite-org/magnum-v4-72b",
+          "kilo/anthropic/claude-fable-5",
+          "kilo/anthropic/claude-fable-5.1",
+          "kilo/anthropic/claude-fable-5.2",
+          "kilo/anthropic/claude-haiku-4.5",
+          "kilo/anthropic/claude-haiku-5.5",
+          "kilo/anthropic/claude-opus-4.1",
+          "kilo/anthropic/claude-opus-4.5",
+          "kilo/anthropic/claude-opus-4.6",
+          "kilo/anthropic/claude-opus-4.7",
+          "kilo/anthropic/claude-opus-4.8",
+          "kilo/anthropic/claude-opus-5"
+        ]
+      },
+      {
+        "id": "claude",
+        "available": true,
+        "protocol": "claude",
+        "models": []
+      },
+      {
+        "id": "grok-build",
+        "available": true,
+        "protocol": "acp",
+        "acpVersion": 1,
+        "models": []
+      },
+      {
+        "id": "fixture-v1",
+        "available": true,
+        "protocol": "acp",
+        "acpVersion": 1,
+        "models": [
+          "fixture"
+        ]
+      },
+      {
+        "id": "fixture-v2",
+        "available": true,
+        "protocol": "acp",
+        "acpVersion": 2,
+        "models": [
+          "fixture-v2"
+        ]
+      },
+      {
+        "id": "antigravity",
+        "available": false,
+        "models": []
+      },
+      {
+        "id": "grok-bot",
+        "available": false,
+        "models": []
+      }
+    ],
+    "v1": {
+      "provider": "fixture-v1",
+      "session": "ab5a9527-d431-45c4-8034-a8d649ff26c8",
+      "nativeId": "session-1",
+      "status": "cancelled",
+      "eventTypes": [
+        "tool_call",
+        "tool_call",
+        "plan",
+        "usage",
+        "commands",
+        "mode",
+        "notice",
+        "permission"
+      ],
+      "timelineTypes": [
+        "tool_call",
+        "plan",
+        "usage",
+        "commands",
+        "mode",
+        "notice"
+      ]
+    },
+    "v2": {
+      "provider": "fixture-v2",
+      "session": "70943159-1ec1-409c-97ee-579d97d71893",
+      "nativeId": "v2-session",
+      "status": "cancelled",
+      "eventTypes": [
+        "tool_call",
+        "plan",
+        "output",
+        "completed"
+      ],
+      "timelineTypes": [
+        "tool_call",
+        "plan"
+      ]
+    }
+  },
+  "real": {
+    "discovery": [
+      {
+        "id": "codex",
+        "available": true,
+        "protocol": "codex",
+        "models": 10,
+        "acpAuthMethods": []
+      },
+      {
+        "id": "opencode",
+        "available": true,
+        "protocol": "acp",
+        "acpVersion": 1,
+        "models": 621,
+        "acpAuthMethods": [
+          "opencode-login"
+        ]
+      },
+      {
+        "id": "claude",
+        "available": true,
+        "protocol": "claude",
+        "models": 0,
+        "acpAuthMethods": []
+      },
+      {
+        "id": "grok-build",
+        "available": true,
+        "protocol": "acp",
+        "acpVersion": 1,
+        "models": 0,
+        "acpAuthMethods": [
+          "cached_token",
+          "grok.com"
+        ]
+      },
+      {
+        "id": "antigravity",
+        "available": false,
+        "models": 0,
+        "acpAuthMethods": [],
+        "reason": "Configure an owner-enrolled standalone ACP executable; app-private authentication is not reused"
+      },
+      {
+        "id": "grok-bot",
+        "available": false,
+        "models": 0,
+        "acpAuthMethods": [],
+        "reason": "Grok Bot is the MCP supervisor client; no documented worker session-control API configured"
+      }
+    ],
+    "versions": {
+      "codex": "codex-cli 0.172.0",
+      "claude": "2.1.332 (Claude Code)",
+      "opencode": "opencode v2.4.2",
+      "grok": "grok 1.0.92 (b06756fd6256)"
+    },
+    "acpV2": {
+      "opencode": {
+        "negotiated": "not-v2",
+        "reason": "Unsupported ACP protocol version"
+      },
+      "grok-build": {
+        "negotiated": "not-v2",
+        "reason": "Unsupported ACP protocol version"
+      }
+    }
+  },
+  "checks": {
+    "v1Session": true,
+    "v1Permission": true,
+    "v2Session": true,
+    "v2Output": true,
+    "v2Tool": true,
+    "v2Plan": true,
+    "realDiscovery": true
+  },
+  "pass": true
+}
