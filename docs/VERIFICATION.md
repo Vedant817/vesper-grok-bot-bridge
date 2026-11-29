@@ -1,5 +1,16 @@
 # Verification and remaining acceptance gates
 
+## Architecture governance checkpoint: 2026-11-29
+
+- Baseline commit `c3d45b7`; working tree clean at audit start. The audit is in [architecture/AUDIT.md](architecture/AUDIT.md), module ownership in [MODULES.yaml](../MODULES.yaml), dependency evidence in [architecture/DEPENDENCY_GRAPH.md](architecture/DEPENDENCY_GRAPH.md), provenance in [UPSTREAM.yaml](../UPSTREAM.yaml), and decisions in [adr/](adr/).
+- `npm run lint` passed both TypeScript checks. `npm run build` passed. `npm run arch:check` passed with **62 source files, 210 relative edges, 12 modules, 62 owned files and 0 cycles**.
+- Two real import cycles were removed without changing public commands or configuration: `src/managed/proxy.ts` ↔ `src/managed/runtime.ts`, and `src/connect/connection.ts` ↔ `src/connect/launcher.ts`. The proxy now receives an injected connector; the Connect launcher owns its public launcher type.
+- Focused regression run passed **88 tests across 8 files**: managed runtime, Connect OAuth/transport, MCP, application, provider CLI, payload and adapters. It exercised the changed proxy injection and endpoint boundary via existing real daemon/HTTP/fixture paths.
+- Full serial Vitest passed **390 tests**, skipped 1, and failed the same environment-specific `managed-install.test.ts` Windows logon trampoline test (no VBScript engine; direct `WScript.Quit 23` returns 1). Excluding that file: **368 passed, 1 skipped**.
+- `npm audit --audit-level=moderate` reports **0 vulnerabilities**. `npm pack --dry-run` produced **329 files**, 983,935 bytes packed and 2,541,029 bytes unpacked. The audit-only `yaml` dev dependency validates the registries; it is not a runtime dependency.
+- New artifacts: `MODULES.yaml`, `UPSTREAM.yaml`, `CONTEXT.md`, root `AGENTS.md`, `docs/architecture/`, five ADRs, `scripts/check-architecture.mjs`, `npm run arch:check` in CI/check, ten project skills under `.agents/skills/`, and lightweight templates under `templates/`.
+- Limits: no npm workspace/package extraction was performed; no packaged-consumer test exists yet; no live Codex/Claude/T3 account was used in this slice. The module-level `t3-integration` ↔ `managed-runtime` shared credential dependency is documented as a Phase 6 extraction item. Third-party skill packs were inspected and existing global equivalents used; they were not vendored into the repository.
+
 ## Normalized activity timeline checkpoint: 2026-11-29
 
 - `npm run lint` (strict production and test TypeScript) and `npm run build` passed. `agent_timeline` is now advertised by `agent_capabilities`, uses the existing bounded read budget and `types` filter, and returns normalized `tool_call`, `plan`, `usage`, `notice`, `commands` and `mode` events. ACP, Codex app-server and Claude stream-json forward those events; PTY and T3 do not invent activity.
