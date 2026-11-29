@@ -22,6 +22,34 @@ it('refuses to resume a T3 session whose native model differs from the owner imp
   expect(calls).toEqual(['t3_thread_read']);
 });
 
+it('refuses a T3 launch that reports another project', async () => {
+  const calls: string[] = [];
+  const worker = new T3Worker({
+    async call(name): Promise<any> { calls.push(name); if (name === 't3_thread_launch') return { threadId: 'thread', projectId: 'other', status: 'starting', modelSelection: { instanceId: 'codex', model: 'exact-model' } }; return {}; },
+    async close() {}
+  }, 'project', 'task', { instanceId: 'codex', model: 'exact-model' });
+  await expect(worker.start(process.cwd(), 'task')).rejects.toThrow('requested project');
+  expect(calls).toContain('t3_thread_interrupt');
+});
+
+it('bounds a large T3 completion summary', async () => {
+  const worker = new T3Worker({
+    async call(name): Promise<any> {
+      if (name === 't3_thread_launch') return { threadId: 'thread', status: 'running', runId: 'run', projectId: 'project', modelSelection: { instanceId: 'codex', model: 'exact-model' } };
+      if (name === 't3_thread_read') return { thread: { worktreePath: process.cwd() }, items: Array.from({ length: 100 }, (_, i) => ({ type: 'assistant_message', text: `item ${i} ${'x'.repeat(3000)}` })) };
+      if (name === 't3_pending_request_list') return { requestIds: [] };
+      if (name === 't3_thread_wait') return { status: 'completed', runId: 'run' };
+      throw new Error('Unexpected call');
+    }, async close() {}
+  }, 'project', 'task', { instanceId: 'codex', model: 'exact-model' });
+  await worker.start(process.cwd(), 'task');
+  const event = await worker.next(AbortSignal.timeout(2000));
+  expect(event.type).toBe('completed');
+  if (event.type !== 'completed') throw new Error('completed missing');
+  expect(event.summary.length).toBeLessThanOrEqual(12000);
+  expect(event.summary).toContain('omitted by bridge payload budget');
+});
+
 it('recognizes questions that arrive during a T3 wait instead of misclassifying runtime approval', async () => {
   let lists = 0;
   const worker = new T3Worker({

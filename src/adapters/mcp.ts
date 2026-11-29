@@ -16,6 +16,15 @@ function preferRequiredVersion(transport: Transport): void {
 }
 
 export interface ToolCaller { call<T = any>(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T>; close(): Promise<void> }
+export function toolTimeout(name: string): number {
+  if (name === 'agent_verify') return 300000;
+  if (['agent_start', 'agent_attach', 'agent_resume', 'agent_followup', 'agent_dispatch'].includes(name)) return 600000;
+  if (name === 'agent_wait') return 45000;
+  // T3 native launch/send/wait can legitimately outlive a generic MCP call.
+  if (name === 't3_thread_wait') return 45000;
+  if (name === 't3_thread_launch' || name === 't3_thread_send') return 60000;
+  return 30000;
+}
 export function loopbackUrl(endpoint: string): URL {
   const url = new URL(endpoint);
   if (!['http:', 'https:'].includes(url.protocol) || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.username || url.password) throw new Error('MCP endpoint must be authenticated loopback HTTP(S)');
@@ -75,7 +84,7 @@ export class McpConnection implements ToolCaller {
   }
   async call<T = any>(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
     // Native startup may negotiate several RPCs; owner verification itself has a 120s budget.
-    const timeout = name === 'agent_verify' ? 300000 : ['agent_start', 'agent_attach', 'agent_resume', 'agent_followup', 'agent_dispatch'].includes(name) ? 600000 : name === 'agent_wait' ? 45000 : 30000;
+    const timeout = toolTimeout(name);
     const result = await this.client.callTool({ name, arguments: args }, undefined, { signal, timeout });
     if (result.isError) {
       const detail = name.startsWith('agent_') ? (result.content as any[]).filter(v => v.type === 'text' && typeof v.text === 'string').map(v => v.text).join('\n').slice(0, 2000) : '';
@@ -87,4 +96,4 @@ export class McpConnection implements ToolCaller {
   }
   async close(): Promise<void> { if (this.transport instanceof StreamableHTTPClientTransport) await this.transport.terminateSession().catch(() => {}); await this.client.close(); }
 }
-export const t3Thread = z.object({ threadId: z.string(), status: z.string().nullable(), runId: z.string().nullable().optional(), modelSelection: z.object({ instanceId: z.string().optional(), model: z.string() }).passthrough().optional() }).passthrough();
+export const t3Thread = z.object({ threadId: z.string(), projectId: z.string().optional(), status: z.string().nullable(), runId: z.string().nullable().optional(), modelSelection: z.object({ instanceId: z.string().optional(), model: z.string() }).passthrough().optional() }).passthrough();
