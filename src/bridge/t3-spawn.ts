@@ -8,14 +8,14 @@ import { connectT3Bridge, type T3BridgeConfig } from './t3-provider.js';
 import { clip, PAYLOAD_LIMITS } from '../payload.js';
 
 export const t3SpawnInputSchema = z.object({
-  projectId: z.string().min(1).max(PAYLOAD_LIMITS.identifierChars),
-  provider: z.string().min(1).max(PAYLOAD_LIMITS.identifierChars),
-  model: z.string().min(1).max(PAYLOAD_LIMITS.modelChars),
-  task: z.string().min(1).max(PAYLOAD_LIMITS.taskChars),
-  requestId: z.string().min(1).max(PAYLOAD_LIMITS.requestIdChars),
-  title: z.string().min(1).max(PAYLOAD_LIMITS.titleChars).optional(),
+  projectId: z.string().trim().min(1).max(PAYLOAD_LIMITS.identifierChars),
+  provider: z.string().trim().min(1).max(PAYLOAD_LIMITS.identifierChars),
+  model: z.string().trim().min(1).max(PAYLOAD_LIMITS.modelChars),
+  task: z.string().trim().min(1).max(PAYLOAD_LIMITS.taskChars),
+  requestId: z.string().trim().min(1).max(PAYLOAD_LIMITS.requestIdChars),
+  title: z.string().trim().min(1).max(PAYLOAD_LIMITS.titleChars).optional(),
   runtimeMode: z.enum(['approval-required', 'auto-accept-edits', 'auto', 'full-access']).default('approval-required'),
-  worktreeBase: z.string().min(1).max(PAYLOAD_LIMITS.titleChars).refine(value => !/[\s\x00-\x1f]/.test(value) && !value.startsWith('-') && !value.includes('..'), 'Invalid worktree base ref').optional(),
+  worktreeBase: z.string().trim().min(1).max(PAYLOAD_LIMITS.titleChars).refine(value => !/[\s\x00-\x1f]/.test(value) && !value.startsWith('-') && !value.includes('..'), 'Invalid worktree base ref').optional(),
 }).strict();
 export type T3SpawnInput = z.infer<typeof t3SpawnInputSchema>;
 
@@ -132,7 +132,7 @@ export class T3Spawner {
     return { projects: projects.slice(0, limit), total: projects.length, truncated: projects.length > limit };
   }
 
-  private async providerOn(connection: ToolCaller, provider: string, model: string) {
+  private async providerOn(connection: ToolCaller, provider: string, model: string): Promise<void> {
     let raw: any;
     try {
       raw = await connection.call('orchestrator_capabilities', {});
@@ -149,7 +149,6 @@ export class T3Spawner {
       ? selected.models.map((value: any) => typeof value === 'string' ? value : value?.id).filter((value: unknown): value is string => typeof value === 'string')
       : [];
     if (models.length && !models.includes(model)) throw fail('T3_MODEL_NOT_FOUND', `T3 provider ${clip(provider, 120)} has no exact model ${clip(model, 120)}`);
-    return { provider, model };
   }
 
   private async spawnLocked(input: T3SpawnInput): Promise<T3SpawnResult> {

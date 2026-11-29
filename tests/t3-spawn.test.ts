@@ -110,6 +110,7 @@ describe('native T3 spawn receipts', () => {
   it('passes an explicit worktree base and bounds the project list', async () => {
     const state: FakeState = { calls: [], projects: 60 };
     const { spawner } = await create(state);
+    expect(() => t3SpawnInputSchema.parse({ ...input, task: '   ' })).toThrow();
     const list = await spawner.projects(50);
     expect(list).toMatchObject({ total: 60, truncated: true });
     expect(list.projects).toHaveLength(50);
