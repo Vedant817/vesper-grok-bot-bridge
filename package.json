@@ -42,6 +42,7 @@
     "bench": "node bench/run.mjs",
     "bench:session": "node bench/session.mjs",
     "bench:payload": "node bench/read-payload.mjs",
+    "conformance:providers": "node bench/provider-conformance.mjs",
     "start": "node dist/index.js",
     "prepack": "npm run build && node scripts/prepare-package.mjs",
     "pack:onboarding": "node scripts/package-community.mjs",

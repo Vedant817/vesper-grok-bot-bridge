@@ -25,6 +25,9 @@ SESSIONS=6 CONCURRENCY=6 npm run bench:session
 
 # Compact-read payload measurement
 npm run bench:payload
+
+# Disposable provider conformance matrix (ACP v1/v2 + real CLI probes)
+npm run conformance:providers
 ```
 
 The harness writes per-scenario JSON and k6 summaries under `bench/results/<timestamp>/`. Those files are ignored by Git; copy the selected metrics into `docs/benchmarks/results/` for a reviewed report.
