@@ -1,5 +1,14 @@
 # Verification and remaining acceptance gates
 
+## T3 spawn and payload-budget checkpoint: 2026-11-29
+
+- `npm run lint` and `npm run build` passed. `npm pack --dry-run` produced the expected 307-file package without installing or publishing it.
+- `npm audit --audit-level=moderate` reports **0 vulnerabilities** after the transitive `hono` / `@hono/node-server` update.
+- The serial Vitest gate passed **384 tests**, skipped 1, and failed 1 environment-specific test. The failure is `managed-install.test.ts` → "propagates a failed daemon exit through the real Windows logon trampoline": this host has no VBScript engine (`cscript` reports `There is no script engine for file extension ".vbs"`), and even a direct `WScript.Quit 23` returns 1 here. The trampoline code is unchanged by this checkpoint; the Windows 11 VBScript removal is a separate compatibility limit, not evidence that the new T3/payload code failed.
+- A built-process acceptance run started `node dist/index.js bridge-http` against a disposable fake T3 MCP server, then called the built `bridge-call` client. `agent_capabilities` reported `routes.t3.available=true`; `agent_t3_projects` returned the exact project; `agent_t3_spawn` returned one `threadId`/`runId` with `mutationState: "submitted"`; a second call with the same `requestId` returned `replayed: true`; the fake T3 server recorded exactly **one** `t3_thread_launch`, with `runtimeMode: "approval-required"` and `workspaceStrategy: {"type":"root"}`. The disposable repository, state and server were removed afterward.
+- Limits: Windows host only; no live T3 Code instance, T3 OAuth grant or real provider was used. The fake T3 server proves the bridge contract, not T3's hosted behavior. POSIX modes and macOS/Linux autostart remain code-inspection or CI gates. Browser automation was not applicable to this headless MCP/CLI surface; the process-level HTTP/MCP run above is the functional acceptance evidence.
+- The optional T3 Tots fork remains clean and unchanged. No cross-repository PR was opened; the audit's one-fix-per-PR sequence is preserved for a separate contribution pass.
+
 ## General ACP and live provider checkpoint: 2026-10-22
 
 - [The connection guide](CLI_CONNECTIONS.md) distinguishes T3's native MCP routing from standalone ACP workers. Official current sources establish maintained Codex/Claude ACP adapters and native Grok Build/OpenCode plus Google's standalone Antigravity server. Historical blanket Antigravity-unavailable statements below are superseded; standalone enrollment remains separate from T3-managed access.
