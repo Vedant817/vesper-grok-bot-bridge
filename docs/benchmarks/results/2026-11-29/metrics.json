@@ -1,0 +1,353 @@
+{
+  "date": "2026-11-29",
+  "environment": {
+    "node": "v22.23.3",
+    "platform": "win32",
+    "arch": "x64",
+    "k6": "v2.3.0",
+    "toxiproxy": "2.13.0"
+  },
+  "scenarios": {
+    "baseline": {
+      "target": "direct",
+      "config": {
+        "mode": "baseline",
+        "vus": 10,
+        "duration": "20s",
+        "timeout": "15000ms",
+        "toxics": []
+      },
+      "metrics": {
+        "http_reqs": 26202,
+        "http_rate": 1303.00978302152,
+        "failed_rate": 0,
+        "duration_avg_ms": 7.488686489580961,
+        "duration_p50_ms": 7.763299999999999,
+        "duration_p95_ms": 11.711464999999997,
+        "duration_p99_ms": 14.260120999999943,
+        "max_ms": 85.3623,
+        "checks_passes": 52404,
+        "checks_fails": 0,
+        "iterations": 10
+      },
+      "server": {
+        "rss_bytes": 304295936,
+        "cpu_seconds": 23.984375
+      }
+    },
+    "handshake": {
+      "target": "direct",
+      "config": {
+        "mode": "handshake",
+        "vus": 100,
+        "duration": "30s",
+        "timeout": "15000ms",
+        "toxics": []
+      },
+      "metrics": {
+        "http_reqs": 116,
+        "http_rate": 709.1864714121431,
+        "failed_rate": 0.7241379310344828,
+        "duration_avg_ms": 114.83251293103443,
+        "duration_p50_ms": 134.50889999999998,
+        "duration_p95_ms": 147.874325,
+        "duration_p99_ms": 148.87014,
+        "max_ms": 148.9491,
+        "checks_passes": 64,
+        "checks_fails": 252,
+        "iterations": 100,
+        "init_failures": 84
+      },
+      "server": {
+        "rss_bytes": 145842176,
+        "cpu_seconds": 1.90625
+      }
+    },
+    "latency": {
+      "target": "toxiproxy",
+      "config": {
+        "mode": "tool",
+        "vus": 8,
+        "duration": "20s",
+        "timeout": "20000ms",
+        "toxics": [
+          {
+            "type": "latency",
+            "stream": "downstream",
+            "attributes": {
+              "latency": 150,
+              "jitter": 50
+            }
+          },
+          {
+            "type": "latency",
+            "stream": "upstream",
+            "attributes": {
+              "latency": 150,
+              "jitter": 50
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "http_reqs": 524,
+        "http_rate": 25.02137620577427,
+        "failed_rate": 0,
+        "duration_avg_ms": 317.64580038167924,
+        "duration_p50_ms": 316.98825,
+        "duration_p95_ms": 374.970295,
+        "duration_p99_ms": 387.315322,
+        "max_ms": 400.0336,
+        "checks_passes": 1048,
+        "checks_fails": 0,
+        "iterations": 8
+      },
+      "server": {
+        "rss_bytes": 125779968,
+        "cpu_seconds": 3.3125
+      }
+    },
+    "bandwidth": {
+      "target": "toxiproxy",
+      "config": {
+        "mode": "tool",
+        "vus": 8,
+        "duration": "20s",
+        "timeout": "20000ms",
+        "toxics": [
+          {
+            "type": "bandwidth",
+            "stream": "downstream",
+            "attributes": {
+              "rate": 64
+            }
+          },
+          {
+            "type": "bandwidth",
+            "stream": "upstream",
+            "attributes": {
+              "rate": 64
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "http_reqs": 4976,
+        "http_rate": 247.104285144361,
+        "failed_rate": 0,
+        "duration_avg_ms": 32.14811643890676,
+        "duration_p50_ms": 31.870150000000002,
+        "duration_p95_ms": 34.38575,
+        "duration_p99_ms": 36.538675,
+        "max_ms": 98.7188,
+        "checks_passes": 9952,
+        "checks_fails": 0,
+        "iterations": 8
+      },
+      "server": {
+        "rss_bytes": 159485952,
+        "cpu_seconds": 9.6875
+      }
+    },
+    "loss": {
+      "target": "toxiproxy",
+      "config": {
+        "mode": "reconnect",
+        "vus": 8,
+        "duration": "20s",
+        "timeout": "10000ms",
+        "toxics": [
+          {
+            "type": "packet_loss",
+            "stream": "downstream",
+            "attributes": {
+              "loss_rate": 0.05,
+              "correlation": 0.1
+            }
+          },
+          {
+            "type": "packet_loss",
+            "stream": "upstream",
+            "attributes": {
+              "loss_rate": 0.05,
+              "correlation": 0.1
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "http_reqs": 122,
+        "http_rate": 3.7925911365323453,
+        "failed_rate": 0.21311475409836064,
+        "duration_avg_ms": 1386.3536811475408,
+        "duration_p50_ms": 6.94595,
+        "duration_p95_ms": 9999.03043,
+        "duration_p99_ms": 9999.848523,
+        "max_ms": 9999.8738,
+        "checks_passes": 195,
+        "checks_fails": 29,
+        "iterations": 8,
+        "init_failures": 15,
+        "reconnects": 14
+      },
+      "server": {
+        "rss_bytes": 114819072,
+        "cpu_seconds": 2.375
+      }
+    },
+    "loss1": {
+      "target": "toxiproxy",
+      "config": {
+        "mode": "reconnect",
+        "vus": 8,
+        "duration": "20s",
+        "timeout": "10000ms",
+        "toxics": [
+          {
+            "type": "packet_loss",
+            "stream": "downstream",
+            "attributes": {
+              "loss_rate": 0.01,
+              "correlation": 0.05
+            }
+          },
+          {
+            "type": "packet_loss",
+            "stream": "upstream",
+            "attributes": {
+              "loss_rate": 0.01,
+              "correlation": 0.05
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "http_reqs": 719,
+        "http_rate": 57.509079255885624,
+        "failed_rate": 0.03337969401947149,
+        "duration_avg_ms": 105.2100757997218,
+        "duration_p50_ms": 3.7768,
+        "duration_p95_ms": 13.302100000000001,
+        "duration_p99_ms": 6011.189458,
+        "max_ms": 6024.125,
+        "checks_passes": 1390,
+        "checks_fails": 24,
+        "iterations": 8,
+        "init_failures": 16,
+        "reconnects": 16
+      },
+      "server": {
+        "rss_bytes": 157007872,
+        "cpu_seconds": 2.578125
+      }
+    }
+  },
+  "sessions": {
+    "sequential": {
+      "environment": {
+        "node": "v22.23.3",
+        "platform": "win32",
+        "sessions": 6,
+        "concurrency": 1
+      },
+      "results": [
+        {
+          "index": 0,
+          "startMs": 236.71820000000025,
+          "cancelMs": 25.71439999999984,
+          "status": "cancelled"
+        },
+        {
+          "index": 1,
+          "startMs": 206.82030000000032,
+          "cancelMs": 20.845000000000255,
+          "status": "cancelled"
+        },
+        {
+          "index": 2,
+          "startMs": 233.6831000000002,
+          "cancelMs": 27.654199999999946,
+          "status": "cancelled"
+        },
+        {
+          "index": 3,
+          "startMs": 238.38400000000001,
+          "cancelMs": 14.51299999999992,
+          "status": "cancelled"
+        },
+        {
+          "index": 4,
+          "startMs": 213.6886000000004,
+          "cancelMs": 17.13090000000011,
+          "status": "cancelled"
+        },
+        {
+          "index": 5,
+          "startMs": 200.30019999999968,
+          "cancelMs": 17.640699999999924,
+          "status": "cancelled"
+        }
+      ],
+      "summary": {
+        "start_avg_ms": 221.5990666666668,
+        "start_p50_ms": 213.6886000000004,
+        "start_p95_ms": 238.38400000000001,
+        "cancel_avg_ms": 20.583033333333333,
+        "cancel_p95_ms": 27.654199999999946
+      }
+    },
+    "burst": {
+      "environment": {
+        "node": "v22.23.3",
+        "platform": "win32",
+        "sessions": 6,
+        "concurrency": 6
+      },
+      "results": [
+        {
+          "index": 0,
+          "startMs": 254.01779999999962,
+          "cancelMs": 27.14260000000013,
+          "status": "cancelled"
+        },
+        {
+          "index": 1,
+          "startMs": 481.2138,
+          "cancelMs": 29.920799999999872,
+          "status": "cancelled"
+        },
+        {
+          "index": 2,
+          "startMs": 707.6136000000001,
+          "cancelMs": 22.2808,
+          "status": "cancelled"
+        },
+        {
+          "index": 3,
+          "startMs": 938.4650000000001,
+          "cancelMs": 27.263100000000122,
+          "status": "cancelled"
+        },
+        {
+          "index": 4,
+          "startMs": 1154,
+          "cancelMs": 25.136199999999917,
+          "status": "cancelled"
+        },
+        {
+          "index": 5,
+          "startMs": 1370.7347,
+          "cancelMs": 15.81880000000001,
+          "status": "cancelled"
+        }
+      ],
+      "summary": {
+        "start_avg_ms": 817.6741499999999,
+        "start_p50_ms": 707.6136000000001,
+        "start_p95_ms": 1370.7347,
+        "cancel_avg_ms": 24.593716666666676,
+        "cancel_p95_ms": 29.920799999999872
+      }
+    }
+  }
+}
