@@ -3,6 +3,7 @@ import { bridgeConfigSchema, t3ConnectionSchema } from './config.js';
 import { BridgeService } from './service.js';
 import { discoverProviders } from './provider.js';
 import { discoverT3Providers } from './t3-provider.js';
+import { T3Spawner } from './t3-spawn.js';
 import { Redactor } from '../safety.js';
 import type { Services } from '../server.js';
 import { TaskRouter } from './router.js';
@@ -25,6 +26,7 @@ export async function bridgeApplication(input: unknown): Promise<Services & { br
   const bridge = await BridgeService.create(config, providers, redactor);
   try {
     const router = await TaskRouter.create(bridge, config.stateDirectory);
-    return { repository: config.roots[0].directory, redactor, bridge, router };
+    const spawner = t3 ? await T3Spawner.create(t3, config.stateDirectory) : undefined;
+    return { repository: config.roots[0].directory, redactor, bridge, router, ...(spawner ? { t3: spawner } : {}) };
   } catch (error) { await bridge.close(); throw error; }
 }
