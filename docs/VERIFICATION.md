@@ -1,5 +1,13 @@
 # Verification and remaining acceptance gates
 
+## ACP v2 Preview checkpoint: 2026-11-29
+
+- ACP v2 is opt-in per provider (`acpVersion: 2` / `provider add --acp-version 2`); ACP v1 remains the default. Initialization rejects an explicit v2 request if the agent negotiates v1 instead of silently downgrading.
+- The adapter maps v2 `session/prompt` acknowledgement (`messageId`) separately from turn completion (`state_update: idle` with a stop reason), whole-message upserts, `tool_call_update`, `plan_update` and v2 permission subjects. Discovery reports v2 `info`/`capabilities` and resumable sessions.
+- New tests: **3 ACP v2 tests** (prompt lifecycle/upserts, no silent downgrade, v2 discovery) and one provider-CLI v2 enrollment test. Regression: **45 tests across 5 ACP/provider files passed**.
+- Limits: ACP v2 is Preview; remote transports and prompt steering/queueing are not in the preview. No live v2 agent was exercised. Session-host requirements now explicitly carry the negotiated version, `messageId`, `idempotencyKey`, `replay_complete`, background and child-session state.
+- Full serial suite after this checkpoint: **402 passed, 1 skipped, 1 failed**; the only failure is the known `managed-install.test.ts` Windows VBScript trampoline test. Excluding it: **380 passed, 1 skipped**.
+
 ## Transport hardening checkpoint: 2026-11-29
 
 - `npm run lint` and `npm run build` passed. `npm run arch:check` passed with **63 source files, 215 relative edges, 12 modules, 0 cycles**.
@@ -7,7 +15,7 @@
 - `agent_read` and `agent_wait` default to compact transport views; `detail: "full"` preserves local snapshot fields. Summary reads omit tool arguments/results. `agent_capabilities` advertises the additive `grok-agent-bridge/2` profile.
 - Real fixture read payload: full **1,687 bytes** vs compact **776 bytes**, a **54% reduction**. The synthetic large-tool-event test also asserts at least 40% reduction.
 - Benchmark follow-up (same host/build): baseline **1,472 req/s at 10.5ms p95** (was 1,303/11.7), latency/bandwidth within tolerance, 1% loss p99 still ~6.0s and 5% loss p95 still ~10s. The packet-loss tail is transport/client recovery, not a Node event-loop change. Details are in [benchmarks/REPORT.md](benchmarks/REPORT.md).
-- Full serial suite: **398 passed, 1 skipped, 1 failed**; the only failure is the known `managed-install.test.ts` Windows VBScript trampoline test. Excluding it: **376 passed, 1 skipped**.
+- At this checkpoint, full serial suite: **398 passed, 1 skipped, 1 failed**; the only failure is the known `managed-install.test.ts` Windows VBScript trampoline test. Excluding it: **376 passed, 1 skipped**.
 - Limits: no resumable SSE, outbound relay or cross-process session host was implemented in this slice. The 16-session cap remains; idle TTL and `Retry-After` are the bounded admission improvements. No live provider/TLS/ingress run.
 
 ## Session store extraction checkpoint: 2026-11-29

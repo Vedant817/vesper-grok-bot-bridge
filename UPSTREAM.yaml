@@ -44,12 +44,16 @@ integrations:
     integration_type: protocol-reference
     source:
       repository: agentclientprotocol.com
-      revision: protocol-v1-docs-reviewed-2026-11-29
+      revision: v1-and-v2-preview-reviewed-2026-11-29
       paths:
         - protocol/v1/initialization
         - protocol/v1/session-setup
         - protocol/v1/prompt-turn
         - protocol/v1/elicitation
+        - protocol/v2/overview
+        - protocol/v2/prompt-lifecycle
+        - protocol/v2/session-setup
+        - protocol/v2/migration
     license: unresolved
     local:
       modules: [provider-adapters, provider-registry]
@@ -61,14 +65,15 @@ integrations:
     integration:
       mode: independent-protocol-client
       copied_code: none identified
-      local_modifications: Explicit nonstandard question extension; strict session scoping and approval handling.
+      local_modifications: Explicit nonstandard question extension; strict session scoping and approval handling; v2 opt-in prompt lifecycle and upsert normalization.
     compatibility_tests:
       - tests/adapters.test.ts
       - tests/acp-auth.test.ts
+      - tests/acp-v2.test.ts
       - tests/native-sessions.test.ts
-    update_strategy: Re-read the ACP specification and run protocol fixtures plus a real enrolled adapter.
+    update_strategy: Re-read the ACP specification and migration guide; run v1 and v2 fixtures plus a real enrolled adapter.
     last_reviewed: 2026-11-29
-    limitations: Fixtures do not certify every ACP agent or installed release.
+    limitations: v2 is Preview; remote transports and prompt steering/queueing are not in the preview. Fixtures do not certify every ACP agent or installed release.
 
   - id: codex-app-server
     integration_type: protocol-reference

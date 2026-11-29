@@ -143,7 +143,7 @@ modules:
     upstream: []
 
   - id: provider-adapters
-    purpose: Native ACP, Codex app-server, Claude stream-json and PTY worker implementations.
+    purpose: Native ACP v1/v2-preview, Codex app-server, Claude stream-json and PTY worker implementations.
     public:
       - src/adapters/acp.ts
       - src/adapters/codex.ts
@@ -163,7 +163,7 @@ modules:
     configuration: Native executable, arguments, model and optional auth method from owner config.
     state: Child-process lifecycle only; no durable state.
     lifecycle: Explicit start/cancel/close with bounded cleanup.
-    tests: [tests/adapters.test.ts, tests/native-sessions.test.ts, tests/native-lifecycle.test.ts, tests/pty-lifecycle.test.ts]
+    tests: [tests/adapters.test.ts, tests/acp-v2.test.ts, tests/native-sessions.test.ts, tests/native-lifecycle.test.ts, tests/pty-lifecycle.test.ts]
     distribution: internal
     extraction: Strong candidate for provider packs once a second consumer exists; keep the Worker contract tiny.
     upstream: []
