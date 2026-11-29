@@ -31,6 +31,31 @@ describe('portable session bridge', { timeout: 30000 }, () => {
   });
   afterEach(async () => { await service?.close(); await rm(base, { recursive: true, force: true }); });
   const input = (repository: string) => ({ provider: 'test', model: 'exact-model', directory: repository, task: 'Implement goal', requestId: 'once' });
+  it('bounds host read and provider catalog payloads', async () => {
+    await service.close();
+    provider.models = Array.from({ length: 100 }, (_, i) => `model-${i}`);
+    provider.protocol = 'acp';
+    provider.acp = { protocolVersion: 1, agentInfo: { name: 'Agent' }, capabilities: { loadSession: true }, authMethods: Array.from({ length: 10 }, (_, i) => ({ id: `auth-${i}`, name: `Auth ${i}` })), authentication: 'not_checked' };
+    service = await BridgeService.create({ stateDirectory: join(base, 'state'), roots: [{ directory: repository, verify: { executable: process.execPath, args: [] } }] }, [provider]);
+    const compact = service.discover('compact');
+    expect(compact[0].models).toHaveLength(40);
+    expect(compact[0].acp?.authMethods).toHaveLength(3);
+    expect(compact[0].acp?.protocolVersion).toBe(1);
+    expect(service.discover('full')[0].models).toHaveLength(100);
+    expect(service.discover('full')[0].acp?.authMethods).toHaveLength(10);
+    const s = await service.start({ ...input(repository), model: 'model-1' });
+    for (let i = 0; i < 30; i++) worker.queue.push({ type: 'output', text: `line ${i} `.repeat(20) + '\n' });
+    await wait(() => service.read(s.id).events.length >= 30);
+    const page = service.read(s.id, 0, { maxEvents: 5, maxChars: 5000 });
+    expect(page.events.length).toBeLessThanOrEqual(5);
+    expect(page.hasMore).toBe(true);
+    expect(page.nextCursor).toBe(page.events.at(-1)!.cursor);
+    expect(page.payloadBytes).toBeLessThanOrEqual(5000);
+    const summaries = service.listSummaries();
+    expect(summaries[0]).not.toHaveProperty('events');
+    expect(summaries[0]).not.toHaveProperty('task');
+    expect(summaries[0].pending).toBe(0);
+  });
   it('redacts owner secrets in advertised ACP metadata before exposing discovery', async () => {
     await service.close();
     const secret = 'private-owner-credential-value-84321';

@@ -29,9 +29,21 @@ import {
 } from "../safety.js";
 import { changes, createWorktree, git, verifyWorktree } from "../worktree.js";
 import { verifier } from "../verification.js";
-import { bridgeConfigSchema, type BridgeConfig } from "./config.js";
+import {
+  bridgeConfigSchema,
+  type BridgeConfig,
+} from "./config.js";
 import type { Provider } from "./provider.js";
 import type { Evidence, SessionSnapshot, StartSession } from "./types.js";
+import {
+  boundEvents,
+  capArray,
+  clip,
+  compactSession,
+  PAYLOAD_LIMITS,
+  type CatalogDetail,
+  type ReadBudget,
+} from "../payload.js";
 
 interface Live {
   snapshot: SessionSnapshot;
@@ -177,25 +189,42 @@ export class BridgeService {
       throw error;
     }
   }
-  discover() {
+  discover(detail: CatalogDetail = "full") {
     return this.clean(
       this.providers.map(
         ({ id, label, models, available, reason, protocol, acp }) => ({
           id,
-          label,
-          models,
+          label: clip(label, PAYLOAD_LIMITS.catalogLabelChars),
+          models: detail === "full" ? models : capArray(models, PAYLOAD_LIMITS.catalogModelsPerProvider),
           available,
-          reason,
+          ...(reason ? { reason: clip(reason, PAYLOAD_LIMITS.catalogReasonChars) } : {}),
           ...(protocol ? { protocol } : {}),
-          ...(acp ? { acp } : {}),
-          imports: this.config.imports
-            .filter((i) => i.provider === id)
-            .map((i) => ({
-              id: i.id,
-              nativeId: i.nativeId,
-              model: i.model,
-              directory: i.directory,
-            })),
+          ...(acp
+            ? {
+                acp:
+                  detail === "full"
+                    ? acp
+                    : {
+                        protocolVersion: acp.protocolVersion,
+                        authentication: acp.authentication,
+                        capabilities: acp.capabilities,
+                        ...(acp.agentInfo?.name ? { agentInfo: { name: clip(acp.agentInfo.name, PAYLOAD_LIMITS.catalogLabelChars) } } : {}),
+                        authMethods: capArray(acp.authMethods, PAYLOAD_LIMITS.catalogAcpAuthMethods).map(method => ({
+                          id: clip(method.id, PAYLOAD_LIMITS.identifierChars),
+                          ...(method.name ? { name: clip(method.name, PAYLOAD_LIMITS.catalogLabelChars) } : {}),
+                        })),
+                      },
+              }
+            : {}),
+          imports: capArray(
+            this.config.imports.filter((i) => i.provider === id),
+            PAYLOAD_LIMITS.catalogImportsPerProvider,
+          ).map((i) => ({
+            id: clip(i.id, PAYLOAD_LIMITS.identifierChars),
+            nativeId: clip(i.nativeId, PAYLOAD_LIMITS.identifierChars),
+            model: clip(i.model, PAYLOAD_LIMITS.modelChars),
+            directory: clip(i.directory, 4096),
+          })),
         }),
       ),
     );
@@ -211,15 +240,30 @@ export class BridgeService {
   list() {
     return [...this.sessions.values()].map((l) => this.public(l.snapshot));
   }
-  read(id: string, cursor = 0) {
+  /** Compact list for host payloads; internal routing keeps list() and its fingerprints. */
+  listSummaries() {
+    return this.clean([...this.sessions.values()].map((l) => compactSession(l.snapshot)));
+  }
+  read(id: string, cursor = 0, budget?: ReadBudget) {
     if (!Number.isSafeInteger(cursor) || cursor < 0)
       throw new Error("Invalid cursor");
     const s = this.get(id).snapshot;
+    const bounded = budget
+      ? boundEvents(s.events, cursor, budget)
+      : undefined;
     return this.clean({
       ...s,
-      events: s.events.filter((e) => e.cursor > cursor),
+      events: bounded?.events ?? s.events.filter((e) => e.cursor > cursor),
       earliestCursor: s.events[0]?.cursor ?? s.cursor + 1,
-      truncated: cursor < (s.events[0]?.cursor ?? 1) - 1,
+      truncated: bounded?.truncated ?? cursor < (s.events[0]?.cursor ?? 1) - 1,
+      ...(bounded
+        ? {
+            hasMore: bounded.hasMore,
+            nextCursor: bounded.nextCursor,
+            payloadBytes: bounded.bytes,
+            clippedEvents: bounded.clippedEvents,
+          }
+        : {}),
     });
   }
   monitor(options: { stallAfterMs?: number } = {}) {
@@ -241,13 +285,14 @@ export class BridgeService {
     afterCursor = 0,
     timeoutMs = 30000,
     signal?: AbortSignal,
+    budget?: ReadBudget,
   ) {
     if (!Number.isFinite(timeoutMs) || timeoutMs < 0)
       throw new Error("Invalid timeoutMs");
     const deadline = performance.now() + Math.min(timeoutMs, 30000);
     while (true) {
       signal?.throwIfAborted();
-      const snapshot = this.read(id, afterCursor);
+      const snapshot = this.read(id, afterCursor, budget);
       if (
         snapshot.events.length ||
         snapshot.pending.length ||

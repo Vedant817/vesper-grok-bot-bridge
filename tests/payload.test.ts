@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { capabilityManifest, clip, boundEvents, compactSession, PAYLOAD_LIMITS } from '../src/payload.js';
+import type { BridgeEvent, SessionSnapshot } from '../src/bridge/types.js';
+
+function event(cursor: number, text: string): BridgeEvent {
+  return { cursor, event: { type: 'output', text }, timestamp: new Date(0).toISOString() };
+}
+
+describe('host payload budgets', () => {
+  it('clips text and arrays without changing identifiers', () => {
+    expect(clip('abcdef', 4)).toBe('abc…');
+    expect(clip(undefined, 4)).toBe('');
+    const many = Array.from({ length: 100 }, (_, i) => `model-${i}`);
+    expect(many.slice(0, PAYLOAD_LIMITS.catalogModelsPerProvider)).toHaveLength(40);
+  });
+
+  it('returns a cursor-correct event page and stops at the byte budget', () => {
+    const events = [event(1, 'a'), event(2, 'b'), event(3, 'c'), event(4, 'd')];
+    const page = boundEvents(events, 0, { maxEvents: 2, maxChars: 4000 });
+    expect(page.events.map(e => e.cursor)).toEqual([1, 2]);
+    expect(page.hasMore).toBe(true);
+    expect(page.nextCursor).toBe(2);
+    expect(page.bytes).toBeLessThanOrEqual(4000);
+    const next = boundEvents(events, page.nextCursor!, { maxEvents: 2, maxChars: 4000 });
+    expect(next.events.map(e => e.cursor)).toEqual([3, 4]);
+    expect(next.hasMore).toBe(false);
+  });
+
+  it('clips one oversized event so the cursor can advance', () => {
+    const page = boundEvents([event(7, 'x'.repeat(5000))], 0, { maxEvents: 1, maxChars: 1000 });
+    expect(page.events).toHaveLength(1);
+    expect(page.events[0].cursor).toBe(7);
+    expect((page.events[0].event as { type: 'output'; text: string }).text.length).toBeLessThan(1000);
+    expect(page.clippedEvents).toBe(1);
+    expect(page.hasMore).toBe(false);
+  });
+
+  it('caps the capability manifest and reports the T3 route explicitly', () => {
+    const compact = capabilityManifest({ t3: false, router: true });
+    expect(compact.contract).toBe('grok-agent-bridge/1');
+    expect(compact.routes.bridge.limits?.readChars).toBe(PAYLOAD_LIMITS.readChars);
+    expect(compact.routes.t3).toMatchObject({ available: false, tools: [] });
+    expect(compact.routes.bridge.tools).toContain('agent_dispatch');
+    expect(Buffer.byteLength(JSON.stringify(compact))).toBeLessThanOrEqual(PAYLOAD_LIMITS.capabilitiesChars);
+    expect(capabilityManifest({ t3: true, router: false }).routes.t3.tools).toEqual(['agent_t3_projects', 'agent_t3_spawn']);
+  });
+
+  it('summarizes a session without events or task text', () => {
+    const snapshot = {
+      id: 's', provider: 'p', model: 'm', directory: '/repo', worktree: '/wt', cwd: '/wt',
+      status: 'running', turns: 1, task: 'private task', requestId: 'r', fingerprint: 'f',
+      cursor: 4, events: [event(1, 'private output')], pending: [], error: 'x'.repeat(600),
+      nativeId: 'native', createdAt: 'a', updatedAt: 'b', lastActivityAt: 'c',
+    } satisfies SessionSnapshot;
+    const compact = compactSession(snapshot);
+    expect(compact).not.toHaveProperty('events');
+    expect(compact).not.toHaveProperty('task');
+    expect(compact.pending).toBe(0);
+    expect(compact.error!.length).toBeLessThanOrEqual(500);
+    expect(JSON.stringify(compact)).not.toContain('private');
+  });
+});
