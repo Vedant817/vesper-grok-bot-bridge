@@ -1,5 +1,13 @@
 # Verification and remaining acceptance gates
 
+## Session store extraction checkpoint: 2026-11-29
+
+- TDD red: `tests/session-store.test.ts` initially failed because `src/bridge/session-store.ts` did not exist. The test covers atomic save, owner release, restart recovery/pending clearing and malformed-session rejection.
+- TDD green: the new `SessionStore` owns owner acquisition/release, the state directory layout, atomic session writes, restart-recovery policy and pending annotation. `BridgeService` now delegates persistence and no longer contains owner-file or temporary-file mechanics. `service.ts` dropped from 1,076 to 986 lines; the store is 136 lines.
+- Focused regression: **4 session-store tests + 20 bridge/bridge-MCP tests passed**. `npm run lint` and `npm run arch:check` passed (63 source files, 214 edges, 12 modules, 0 cycles).
+- Full serial suite: **394 passed, 1 skipped, 1 failed**; the only failure is the known `managed-install.test.ts` Windows VBScript trampoline test. Excluding it: **372 passed, 1 skipped**.
+- Limits: no live provider account or T3 execution was used. The store is still filesystem-local and single-owner; no package extraction or portability claim was made.
+
 ## Architecture governance checkpoint: 2026-11-29
 
 - Baseline commit `c3d45b7`; working tree clean at audit start. The audit is in [architecture/AUDIT.md](architecture/AUDIT.md), module ownership in [MODULES.yaml](../MODULES.yaml), dependency evidence in [architecture/DEPENDENCY_GRAPH.md](architecture/DEPENDENCY_GRAPH.md), provenance in [UPSTREAM.yaml](../UPSTREAM.yaml), and decisions in [adr/](adr/).

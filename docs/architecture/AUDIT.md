@@ -107,7 +107,7 @@ Rules:
 | 2. Dependency graph, ownership, provenance | `MODULES.yaml`, `UPSTREAM.yaml`, audit graph complete | Add module-edge exceptions and migrate the `t3-integration` ↔ `managed-runtime` shared credential seam. |
 | 3. Principles, ADRs, governance | `CONTEXT.md`, root `AGENTS.md`, `.agents/skills/`, ADRs 0001-0005 | Add ADRs for session persistence and provider-pack extraction when those decisions become active. |
 | 4. Automated enforcement | `npm run arch:check` in CI | Evaluate dependency-cruiser/Knip only if the custom rules become insufficient; do not add overlapping analyzers. |
-| 5. Public contract and entrypoint separation | `RunResult`/`Verification` moved to contracts; generic remote-endpoint helper extracted; two cycles removed | Split `BridgeService` behind a facade; extract command handlers from `index.ts`. |
+| 5. Public contract and entrypoint separation | `RunResult`/`Verification` moved to contracts; generic remote-endpoint helper extracted; two cycles removed; `SessionStore` extracted from `BridgeService` (service 1,076 → 986 lines) | Extract the next `BridgeService` seam: evidence/finish or host-facing session views; then split command handlers from `index.ts`. |
 | 6. Provider and connector isolation | Provider registry already exists; adapter tests exist | Unify or explicitly separate the legacy worker factory; add a provider contract suite. |
 | 7. Extraction of reusable capabilities | Not started deliberately | Extract worktree/verification or provider packs only after an external consumer is identified. |
 | 8. Independent packaging and consumer verification | Not started | Add a packaged-consumer smoke test before claiming portability. |

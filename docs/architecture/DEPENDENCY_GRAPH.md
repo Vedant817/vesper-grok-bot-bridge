@@ -6,11 +6,11 @@ Generated from relative ESM imports in `src/**/*.ts` on 2026-11-29. Package impo
 
 | Metric | Value |
 | --- | ---: |
-| Source files | 62 |
-| Relative import edges | 210 |
+| Source files | 63 |
+| Relative import edges | 214 |
 | Import cycles | 0 |
 | Registered modules | 12 |
-| Owned source files | 62 |
+| Owned source files | 63 |
 | Files with no inbound source import | 1 (`src/index.ts`) |
 
 Before this slice there were two cycles:
@@ -19,6 +19,8 @@ Before this slice there were two cycles:
 - `src/connect/connection.ts` ↔ `src/connect/launcher.ts`
 
 Both are resolved. The `managed` proxy now receives a connector function; the Connect launcher owns its public launcher type.
+
+The first Phase 5 slice extracted `SessionStore` from `BridgeService`: owner acquisition, atomic session persistence, restart recovery and pending annotation now live behind `open/save/close`. This reduced `service.ts` from 1,076 to 986 lines and added 136 lines of focused persistence code plus four contract tests.
 
 ## Module graph
 

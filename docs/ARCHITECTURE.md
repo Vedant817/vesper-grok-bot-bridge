@@ -10,6 +10,8 @@ Worker and Reasoner are narrow interfaces. RpcWorker shares bounded queues, requ
 
 Memory stores redacted JSON by SHA-256 and evicts working records by UTF-8 bytes. Disk cold storage satisfies persistence without SQLite. Changes hashes full tracked diffs as streams and all regular untracked files with framed per-file digests. AST summaries include names, not bodies. TypeScript is pinned to its stable compiler API.
 
+`SessionStore` owns the bridge state directory's owner lease, atomic snapshot writes and restart-recovery policy. `BridgeService` delegates persistence and no longer implements owner-file or temporary-file mechanics itself.
+
 runTaskGraph validates dependencies before side effects, executes sequentially and skips dependents after noncompletion. Separate worktrees are retained; code is not implicitly merged. Dependency paths are read-only context.
 
 HTTP sessions preserve request cancellation controllers. Every HTTP request authenticates and passes host/origin checks. Fixed error payloads avoid leaking provider-generated fragments. Stdio emits protocol frames only on stdout.
