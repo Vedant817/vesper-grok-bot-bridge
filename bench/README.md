@@ -22,6 +22,9 @@ npm run bench -- baseline
 # Session lifecycle benchmark
 npm run bench:session
 SESSIONS=6 CONCURRENCY=6 npm run bench:session
+
+# Compact-read payload measurement
+npm run bench:payload
 ```
 
 The harness writes per-scenario JSON and k6 summaries under `bench/results/<timestamp>/`. Those files are ignored by Git; copy the selected metrics into `docs/benchmarks/results/` for a reviewed report.
@@ -36,6 +39,7 @@ The harness writes per-scenario JSON and k6 summaries under `bench/results/<time
 | `bandwidth` | 8 VUs, 20s | 64 KB/s each direction |
 | `loss` | 8 VUs, 20s, reconnect on failure | 5% chunk loss each direction |
 | `loss1` | 8 VUs, 20s, reconnect on failure | 1% chunk loss each direction |
+| `loss1-backoff` | 8 VUs, 20s, backoff on failure | 1% chunk loss, client policy experiment |
 
 The MCP workload initializes a Streamable HTTP session, sends `notifications/initialized`, then repeatedly calls `agent_capabilities` over the same session. The reconnect mode reinitializes on a failed tool call, which is the relevant read-only recovery path.
 

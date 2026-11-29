@@ -56,6 +56,13 @@ const scenarios = {
       { type: 'packet_loss', stream: 'upstream', attributes: { loss_rate: 0.01, correlation: 0.05 } },
     ],
   },
+  'loss1-backoff': {
+    mode: 'reconnect', vus: 8, duration: '20s', timeout: '10000ms', backoff: true,
+    toxics: [
+      { type: 'packet_loss', stream: 'downstream', attributes: { loss_rate: 0.01, correlation: 0.05 } },
+      { type: 'packet_loss', stream: 'upstream', attributes: { loss_rate: 0.01, correlation: 0.05 } },
+    ],
+  },
 };
 const order = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(scenarios);
 
@@ -214,6 +221,7 @@ async function runScenario(name) {
         VUS: String(scenario.vus),
         DURATION: scenario.duration,
         TIMEOUT: scenario.timeout,
+        ...(scenario.backoff ? { BACKOFF: '1' } : {}),
         ...(process.env.DEBUG ? { DEBUG: process.env.DEBUG } : {}),
       },
       windowsHide: true,

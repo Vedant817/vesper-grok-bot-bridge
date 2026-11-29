@@ -10,11 +10,13 @@ const VUS = Number(__ENV.VUS || 10);
 const DURATION = __ENV.DURATION || '20s';
 const TIMEOUT = __ENV.TIMEOUT || '15000ms';
 const durationMs = Number(String(DURATION).replace(/s$/, '')) * 1000;
+const BACKOFF = __ENV.BACKOFF === '1';
 const initFailures = new Counter('mcp_init_failures');
 const reconnects = new Counter('mcp_reconnects');
 
 let session;
 let nextId = 1;
+let backoffMs = 100;
 
 export const options = {
   scenarios: {
@@ -92,6 +94,17 @@ function initialize() {
   return true;
 }
 
+function recover() {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (initialize()) { backoffMs = 100; return true; }
+    if (!BACKOFF) return false;
+    const delay = Math.min(2000, backoffMs + Math.random() * backoffMs);
+    sleep(delay / 1000);
+    backoffMs = Math.min(2000, backoffMs * 2);
+  }
+  return false;
+}
+
 function toolCall() {
   const response = http.post(BASE, JSON.stringify({
     jsonrpc: '2.0',
@@ -108,18 +121,21 @@ function toolCall() {
 }
 
 export default function () {
-  if (!initialize()) return;
+  if (!initialize()) {
+    if (!BACKOFF || !recover()) return;
+  }
   if (MODE === 'handshake') return;
 
   const deadline = Date.now() + durationMs;
   while (Date.now() < deadline) {
     let result = toolCall();
-    if (!result.ok && MODE === 'reconnect') {
+    if (!result.ok && MODE.startsWith('reconnect')) {
       reconnects.add(1);
       session = undefined;
-      if (!initialize()) { initFailures.add(1); return; }
+      if (!recover()) return;
       result = toolCall();
     }
+    if (result.ok) backoffMs = 100;
     check(result.response, {
       'tool call status 200': r => r.status === 200,
       'tool result present': () => Boolean(result.json?.result),

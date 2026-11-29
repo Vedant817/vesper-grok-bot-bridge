@@ -41,6 +41,7 @@
     "check": "npm run lint && npm run arch:check && npm test && npm run build",
     "bench": "node bench/run.mjs",
     "bench:session": "node bench/session.mjs",
+    "bench:payload": "node bench/read-payload.mjs",
     "start": "node dist/index.js",
     "prepack": "npm run build && node scripts/prepare-package.mjs",
     "pack:onboarding": "node scripts/package-community.mjs",
