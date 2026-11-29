@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T3 Tots vs Vesper — the gap ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#e9efee;
+    --surface:#f7faf9;
+    --ink:#0c1b1f;
+    --muted:#4d6266;
+    --line:#c3d0cd;
+    --navy:#0f2a3d;
+    --navy-2:#153a52;
+    --blue:#1c6b9e;
+    --orange:#df5a2c;
+    --orange-ink:#b8411c;
+    --amber:#d9a326;
+    --green:#2f7d5c;
+    --red:#b3261e;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --display:"Bricolage Grotesque","Public Sans",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);line-height:1.55;font-size:16px}
+  a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:3px}
+  a:hover{color:var(--orange-ink)}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+  .mono{font-family:var(--mono);font-size:.78rem;letter-spacing:.01em}
+  .hero{position:relative;overflow:hidden;background:var(--navy);color:#eef6f4;padding:54px 0 46px;border-bottom:1px solid #2a4b5e}
+  .hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.055) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(180deg,rgba(0,0,0,.9),transparent 78%);pointer-events:none}
+  .hero .wrap{position:relative}
+  .kicker{font-family:var(--mono);font-size:.78rem;color:#9db8c2;margin:0 0 22px}
+  .hero h1{font-family:var(--display);font-weight:700;font-size:clamp(3.1rem,8.2vw,7.1rem);line-height:.9;letter-spacing:-.045em;margin:0;max-width:12ch;color:#f4faf8}
+  .hero h1 em{font-style:normal;color:var(--orange)}
+  .hero .lede{max-width:62ch;margin:26px 0 0;color:#c9d9dc;font-size:1.06rem}
+  .stamps{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+  .stamp{border:1px solid #31566a;background:rgba(255,255,255,.045);padding:7px 10px;font-family:var(--mono);font-size:.72rem;color:#b8cdd3}
+  .stamp b{color:#f4faf8;font-weight:500}
+  .hero-grid{display:grid;grid-template-columns:1.25fr .75fr;gap:40px;align-items:end}
+  .hero-figure{border-left:1px solid #31566a;padding-left:24px}
+  .hero-figure .big{font-family:var(--display);font-size:clamp(2.6rem,5vw,4.4rem);line-height:.9;letter-spacing:-.04em;margin:0;color:#f4faf8}
+  .hero-figure .big span{color:var(--amber)}
+  .hero-figure p{margin:10px 0 0;color:#9db8c2;font-size:.9rem;max-width:28ch}
+  main{display:block}
+  .section{padding:62px 0;border-top:1px solid var(--line)}
+  .section:first-of-type{border-top:0}
+  .section-head{display:flex;align-items:baseline;gap:18px;margin-bottom:26px}
+  .section-no{font-family:var(--mono);font-size:.76rem;color:var(--orange-ink);white-space:nowrap}
+  h2{font-family:var(--display);font-weight:700;font-size:clamp(1.8rem,3.4vw,2.7rem);line-height:1.02;letter-spacing:-.03em;margin:0}
+  .section-intro{max-width:68ch;color:var(--muted);margin:0 0 28px}
+  .section-intro strong{color:var(--ink)}
+  .score-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:34px;align-items:start}
+  .score-grid>*{min-width:0}
+  .radar-panel{background:var(--surface);border:1px solid var(--line);padding:18px 16px 8px}
+  .radar-panel .caption{display:flex;justify-content:space-between;gap:12px;font-family:var(--mono);font-size:.72rem;color:var(--muted);padding:0 4px 4px}
+  #radar{width:100%;height:auto;display:block}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;padding:8px 4px 10px;font-size:.82rem;color:var(--muted)}
+  .legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+  table{width:100%;border-collapse:collapse;font-size:.9rem}
+  .table-scroll{overflow-x:auto;max-width:100%}
+  code{overflow-wrap:anywhere}
+  td,th,p,li{overflow-wrap:anywhere}
+  th{overflow-wrap:normal}
+  th,td{text-align:left;vertical-align:top;padding:10px 10px;border-bottom:1px solid var(--line)}
+  th{font-family:var(--mono);font-size:.7rem;color:var(--muted);font-weight:500}
+  td.score{font-family:var(--mono);font-size:.8rem;white-space:nowrap}
+  .s5{color:var(--green);font-weight:600}.s4{color:#3f7d68}.s3{color:#9a7420}.s2{color:var(--orange)}.s1{color:var(--red)}
+  .bar-chart{margin-top:10px;border-top:1px solid var(--line);padding-top:22px}
+  .bar-row{display:grid;grid-template-columns:minmax(160px,1.35fr) minmax(140px,3fr) 78px;gap:12px;align-items:center;margin:9px 0;font-size:.85rem}
+  .bar-row .label{color:var(--muted)}
+  .bar-row .track{height:12px;background:#dbe4e1;border:1px solid #c6d2ce;position:relative;overflow:hidden}
+  .bar-row .track i{display:block;height:100%;width:var(--w);background:var(--c,var(--blue))}
+  .bar-row b{font-family:var(--mono);font-weight:500;text-align:right;font-size:.75rem}
+  .bar-note{color:var(--muted);font-size:.78rem;margin:14px 0 0;max-width:78ch}
+  .moves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .moves>*{min-width:0}
+  .move{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c,var(--orange));padding:18px 18px 16px}
+  .move h3{font-family:var(--display);font-size:1.28rem;line-height:1.1;letter-spacing:-.02em;margin:0 0 10px}
+  .diff{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 12px;font-size:.82rem}
+  .diff div{border-top:1px solid var(--line);padding-top:8px}
+  .diff .who{font-family:var(--mono);font-size:.66rem;color:var(--muted);display:block;margin-bottom:3px}
+  .port{font-size:.88rem;color:var(--ink);border-top:1px solid var(--line);padding-top:10px;margin:0}
+  .port b{font-family:var(--mono);font-size:.66rem;color:var(--orange-ink);display:block;margin-bottom:4px;font-weight:500}
+  .lead-band{background:var(--navy);color:#eef6f4;padding:52px 0;border-top:1px solid #2a4b5e;border-bottom:1px solid #2a4b5e}
+  .lead-band h2{color:#f4faf8;margin-bottom:12px}
+  .lead-band .section-no{color:var(--amber)}
+  .lead-band p{max-width:68ch;color:#c9d9dc}
+  .lead-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 30px;margin-top:22px;padding:0;list-style:none}
+  .lead-list li{border-top:1px solid #31566a;padding-top:10px;color:#d7e4e5;font-size:.92rem}
+  .lead-list b{color:#fff;font-weight:600}
+  .plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+  .plan>*{min-width:0}
+  .step{background:var(--surface);border:1px solid var(--line);padding:18px}
+  .step .n{font-family:var(--display);font-size:3.4rem;line-height:.8;color:var(--orange);letter-spacing:-.05em}
+  .step h3{font-size:1rem;margin:10px 0 8px;font-family:var(--display);letter-spacing:-.01em}
+  .step p{font-size:.86rem;color:var(--muted);margin:0}
+  .step ul{margin:10px 0 0;padding-left:18px;font-size:.86rem;color:var(--muted)}
+  .step li{margin:5px 0}
+  .foot{padding:34px 0 46px;border-top:1px solid var(--line);color:var(--muted);font-size:.82rem}
+  .foot .row{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+  .foot a{color:var(--ink)}
+  .callout{border:1px solid var(--line);background:#f2f6f4;padding:14px 16px;font-size:.88rem;color:var(--muted);margin:18px 0}
+  .callout b{color:var(--ink)}
+  @media (max-width:820px){
+    .hero-grid,.score-grid,.moves,.lead-list,.plan{grid-template-columns:1fr}
+    .hero-figure{border-left:0;border-top:1px solid #31566a;padding:20px 0 0}
+    .bar-row{grid-template-columns:1fr;gap:4px}
+    .bar-row b{text-align:left}
+    .diff{grid-template-columns:1fr}
+    .table-scroll table{min-width:620px}
+  }
+  @media (prefers-reduced-motion:no-preference){
+    .hero h1,.hero .lede,.stamps{animation:rise .7s cubic-bezier(.2,.7,.2,1) both}
+    .hero .lede{animation-delay:.06s}.stamps{animation-delay:.12s}
+    @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  }
+  @media print{
+    body{background:#fff;color:#000}
+    .hero,.lead-band{background:#fff;color:#000;border-bottom:2px solid #000}
+    .hero::before{display:none}
+    .hero h1,.hero .lede,.hero-figure .big,.lead-band h2,.lead-list li{color:#000}
+    .stamp{border-color:#000;color:#000}
+    .section{padding:28px 0}
+    a{color:#000}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker">Gap audit, November 2026. T3 Tots v1.5.1 vs Vesper 0.1.2.</p>
+    <div class="hero-grid">
+      <div>
+        <h1>The gap<br>ledger<em>.</em></h1>
+        <p class="lede">T3 Tots is better at the product-facing part of agent operations: small contexts, named uncertainty, human consent, phone delivery, and installs that work on three operating systems. Vesper is better at proof: isolated worktrees, independent verification, official protocols, and one redaction layer. The useful move is to port the first set without weakening the second.</p>
+        <div class="stamps">
+          <span class="stamp">T3 Tots <b>1d87d0e</b></span>
+          <span class="stamp">Vesper <b>a2770be</b></span>
+          <span class="stamp">Fork <b>identical to upstream</b></span>
+        </div>
+      </div>
+      <aside class="hero-figure">
+        <p class="big"><span>2,180</span><br>characters</p>
+        <p>The event prompt T3 Tots uses for a routine run. Before v1.4.33 the same run read about 48,000 characters of skills.</p>
+      </aside>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head"><span class="section-no">01 / Scorecard</span><h2>Where the distance is real</h2></div>
+      <p class="section-intro">Scores are a judgment for this comparison, not a benchmark. A <strong>5</strong> means clearly designed, tested, and documented; a <strong>1</strong> means absent or accidental. The shape matters more than the exact number.</p>
+      <div class="score-grid">
+        <div class="radar-panel">
+          <div class="caption"><span>Capability shape</span><span>orange T3 Tots, blue Vesper</span></div>
+          <svg id="radar" viewBox="0 0 520 520" role="img" aria-labelledby="radarTitle radarDesc">
+            <title id="radarTitle">Capability comparison between T3 Tots and Vesper</title>
+            <desc id="radarDesc">T3 Tots leads on context, consent, notifications, cross-platform lifecycle, prompt QA and supply chain. Vesper leads on verification and protocol correctness.</desc>
+          </svg>
+          <div class="legend"><span><i style="background:var(--orange)"></i>T3 Tots</span><span><i style="background:var(--blue)"></i>Vesper</span></div>
+        </div>
+        <div>
+          <div class="table-scroll">
+          <table aria-label="Scorecard with evidence">
+            <thead><tr><th>Dimension</th><th>T3 Tots</th><th>Vesper</th><th>Why</th></tr></thead>
+            <tbody>
+              <tr><td>Context budgeting</td><td class="score s5">5</td><td class="score s2">2</td><td>Measured prompts and size tests vs a lean tool surface with no prompt budget.</td></tr>
+              <tr><td>Failure semantics</td><td class="score s5">5</td><td class="score s4">4</td><td><code>WRITE_STATE</code> and a status table vs stronger receipts that are not surfaced.</td></tr>
+              <tr><td>Consent provenance</td><td class="score s5">5</td><td class="score s2">2</td><td>Exact request + <code>--user-approved</code> vs a boolean from the model.</td></tr>
+              <tr><td>Notification delivery</td><td class="score s5">5</td><td class="score s1">1</td><td>A 1,225-line listener vs pull-only monitoring.</td></tr>
+              <tr><td>Cross-platform lifecycle</td><td class="score s5">5</td><td class="score s2">2</td><td>launchd, systemd, Task Scheduler vs Windows-only autostart.</td></tr>
+              <tr><td>Prompt/content QA</td><td class="score s5">5</td><td class="score s2">2</td><td>Skill-size and safety-sentence tests vs code-only tests.</td></tr>
+              <tr><td>Supply-chain surface</td><td class="score s5">5</td><td class="score s3">3</td><td>Zero runtime deps and per-file hashes vs 5 deps, a native module and a build step.</td></tr>
+              <tr><td>Verification and isolation</td><td class="score s1">1</td><td class="score s5">5</td><td>No independent verifier or worktree proof vs detached worktrees and evidence gates.</td></tr>
+              <tr><td>Protocol correctness</td><td class="score s2">2</td><td class="score s5">5</td><td>Internal websocket + SQLite vs official MCP/ACP/Codex contracts.</td></tr>
+              <tr><td>Redaction</td><td class="score s3">3</td><td class="score s5">5</td><td>Redacts in two tools, not the third vs one centralized redactor.</td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head"><span class="section-no">02 / Context</span><h2>The budget is the product</h2></div>
+      <p class="section-intro">T3 Tots does not just happen to be small. It measures what a run reads and fails a test when the prompt grows. The numbers below are characters, but they are not the same unit of work: a routine event, a question, a write, and an always-on tool surface are different contexts.</p>
+      <div class="bar-chart" role="img" aria-label="Prompt and tool-description sizes in characters">
+        <div class="bar-row"><span class="label">T3 event routine</span><span class="track"><i style="--w:4.5%;--c:var(--orange)"></i></span><b>2,180</b></div>
+        <div class="bar-row"><span class="label">T3 event skill</span><span class="track"><i style="--w:12.5%;--c:var(--orange)"></i></span><b>5,985</b></div>
+        <div class="bar-row"><span class="label">T3 shared rules (write only)</span><span class="track"><i style="--w:45.3%;--c:var(--orange)"></i></span><b>21,745</b></div>
+        <div class="bar-row"><span class="label">T3 old event (before 1.4.33)</span><span class="track"><i style="--w:100%;--c:#b9c7c3"></i></span><b>48,000</b></div>
+        <div class="bar-row"><span class="label">Vesper tool descriptions</span><span class="track"><i style="--w:4.7%;--c:var(--blue)"></i></span><b>2,275</b></div>
+        <div class="bar-row"><span class="label">Vesper profile + role</span><span class="track"><i style="--w:12.1%;--c:var(--blue)"></i></span><b>5,798</b></div>
+      </div>
+      <p class="bar-note">The Vesper tool surface is already lean. The gap is not raw size; it is that Vesper has no test that says “this profile may not grow past N bytes” and no task-specific loading. A 10 KB addition to the T3 role would pass every current test.</p>
+      <div class="callout"><b>Port this:</b> a prompt-budget test, a byte table, and four task cards instead of one growing role. Do not port 25 skills; Vesper has a narrower job.</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head"><span class="section-no">03 / The eight moves</span><h2>What is worth copying</h2></div>
+      <p class="section-intro">Each move is a product discipline, not a file to copy. The right-hand column is the smallest Vesper change that captures it.</p>
+      <div class="moves">
+        <article class="move" style="--c:var(--orange)">
+          <h3>Context is a budget</h3>
+          <div class="diff"><div><span class="who">T3 Tots</span>2,180-char event prompt; size tests; 48k → 2k history.</div><div><span class="who">Vesper</span>2,275 chars of tool prose; no prompt budget.</div></div>
+          <p class="port"><b>Port</b>Prompt-budget test + byte table + four task cards.</p>
+        </article>
+        <article class="move" style="--c:var(--amber)">
+          <h3>Name the uncertainty</h3>
+          <div class="diff"><div><span class="who">T3 Tots</span><code>WRITE_STATE: none / unknown / sent</code>; one status table.</div><div><span class="who">Vesper</span>Durable receipts, but no simple write state in the tool result.</div></div>
+          <p class="port"><b>Port</b><code>mutationState</code> + <code>receiptId</code> + <code>docs/STATUS.md</code>.</p>
+        </article>
+        <article class="move" style="--c:var(--red)">
+          <h3>A boolean is not a yes</h3>
+          <div class="diff"><div><span class="who">T3 Tots</span>Exact request id + <code>--user-approved</code>; never auto-accept.</div><div><span class="who">Vesper</span>A <code>guarded</code> permission can be allowed by the model.</div></div>
+          <p class="port"><b>Port</b><code>approval: { requestId, source, receipt }</code>; policy may allow only <code>safe</code>.</p>
+        </article>
+        <article class="move" style="--c:var(--blue)">
+          <h3>Delivery is a system</h3>
+          <div class="diff"><div><span class="who">T3 Tots</span>Outbox, catch-up, 429 pause, batches, per-bot queues, quiet mode.</div><div><span class="who">Vesper</span>Pull-only <code>agent_wait</code> / <code>agent_monitor</code>.</div></div>
+          <p class="port"><b>Port</b>An optional notify adapter with the invariants, not the 1,225-line listener.</p>
+        </article>
+        <article class="move" style="--c:var(--green)">
+          <h3>Startup is part of the product</h3>
+          <div class="diff"><div><span class="who">T3 Tots</span>launchd, systemd, Task Scheduler, Homebrew-safe Node path.</div><div><span class="who">Vesper</span><code>unsupported</code> outside Windows.</div></div>
+          <p class="port"><b>Port</b>Implement launchd/systemd, or say “Windows only” in the README and <code>doctor</code>.</p>
+        </article>
+        <article class="move" style="--c:var(--orange)">
+          <h3>Test the words</h3>
+          <div class="diff"><div><span class="who">T3 Tots</span>Skill sizes, headings, safety sentences, forbidden phrases.</div><div><span class="who">Vesper</span>Code tests and link checks; prompts are untested.</div></div>
+          <p class="port"><b>Port</b><code>tests/prompts.test.ts</code> with caps, required safety lines, and forbidden claims.</p>
+        </article>
+        <article class="move" style="--c:var(--navy-2)">
+          <h3>Bound the supply chain</h3>
+          <div class="diff"><div><span class="who">T3 Tots</span>Zero runtime deps; per-file manifest; tag-only install.</div><div><span class="who">Vesper</span>5 deps, optional native module, <code>typescript</code> in production.</div></div>
+          <p class="port"><b>Port</b>Move TypeScript to dev; add a community-kit manifest; document the dependency budget.</p>
+        </article>
+        <article class="move" style="--c:var(--amber)">
+          <h3>Scan before you ship</h3>
+          <div class="diff"><div><span class="who">T3 Tots</span><code>scan-private.py</code> blocks home paths, machine ids, keys, private words.</div><div><span class="who">Vesper</span>Runtime redactor; no pre-publish scan.</div></div>
+          <p class="port"><b>Port</b>A scan script + CI + exact fixture allowlist. Their own gate is currently red; do better.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="lead-band">
+    <div class="wrap">
+      <div class="section-head"><span class="section-no">04 / The other direction</span><h2>Where Vesper already leads</h2></div>
+      <p>These are the reasons not to copy T3 Tots wholesale. The port should add product discipline around Vesper's proof layer, not replace it.</p>
+      <ul class="lead-list">
+        <li><b>Independent verification.</b> Detached linked worktrees, an owner-configured verifier, and current passing evidence before <code>agent_finish</code>.</li>
+        <li><b>Protocol correctness.</b> Official MCP SDK plus explicit ACP, Codex and Claude contracts; T3 Tots uses an internal websocket and SQLite schema.</li>
+        <li><b>Remote trust boundary.</b> HTTPS origin, Host, Origin, OAuth resource, scope, expiry, session principal and caps.</li>
+        <li><b>One redaction layer.</b> <code>src/safety.ts</code> is used across the bridge; T3 Tots forgot one tool.</li>
+        <li><b>Durable receipts.</b> Prepared/complete/rejected fingerprints and no replay of uncertain continuations.</li>
+        <li><b>Provider policy.</b> Account, sandbox and human-handoff limits are stated before they are needed.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head"><span class="section-no">05 / Adoption</span><h2>A sequence that does not regress proof</h2></div>
+      <div class="plan">
+        <div class="step"><div class="n">01</div><h3>Now</h3><p>Cheap, visible, low-risk.</p><ul><li>Move <code>typescript</code> to dev.</li><li>Prompt-budget test and byte table.</li><li><code>docs/STATUS.md</code> + <code>mutationState</code>.</li><li>Consent-provenance design and tests.</li></ul></div>
+        <div class="step"><div class="n">02</div><h3>Next</h3><p>Security and lifecycle.</p><ul><li>Privacy scan in CI.</li><li>Community-kit manifest.</li><li>launchd/systemd, or scope the docs.</li><li>macOS in CI.</li></ul></div>
+        <div class="step"><div class="n">03</div><h3>Later</h3><p>Product surface.</p><ul><li>Optional notify adapter.</li><li>Four task cards and a router.</li><li>Per-file manifest for examples.</li><li>Schema <code>doctor</code>.</li></ul></div>
+      </div>
+      <div class="callout"><b>First move:</b> the consent-provenance change is the only one that is a security boundary. The prompt budget is the cheapest high-signal change. The privacy scan is the best ecosystem contribution because T3 Tots's own version is red on <code>main</code>.</div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="row">
+      <p>Built from source at <a href="https://github.com/Deepusleepy/t3-tots/tree/1d87d0ec320fb2cc42022fe7055bcae7cb144602">T3 Tots 1d87d0e</a> and <a href="https://github.com/Vedant817/vesper-grok-bot-bridge/tree/a2770be">Vesper a2770be</a>. No live T3 Code, Grok Bot account, or real credential was used. Test evidence: 206 Node tests, 62 Python install tests, 6 scan tests; one environment-specific sparse-file failure in <code>t3q_test.py</code>.</p>
+      <p><a href="01-what-t3-tots-does-better.md">Read the full analysis</a><br><a href="02-audit-and-contribution-plan.html">Audit board</a></p>
+    </div>
+  </div>
+</footer>
+
+<script>
+  (() => {
+    const svg = document.getElementById('radar');
+    const NS = 'http://www.w3.org/2000/svg';
+    const axes = [
+      ['Context', 5, 2],
+      ['Failure UX', 5, 4],
+      ['Consent', 5, 2],
+      ['Notify', 5, 1],
+      ['Cross-platform', 5, 2],
+      ['Prompt QA', 5, 2],
+      ['Supply chain', 5, 3],
+      ['Verification', 1, 5]
+    ];
+    const cx = 260, cy = 260, R = 168;
+    const pt = (i, score) => {
+      const a = -Math.PI / 2 + i * 2 * Math.PI / axes.length;
+      const r = R * score / 5;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    };
+    const el = (name, attrs = {}) => {
+      const node = document.createElementNS(NS, name);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      return node;
+    };
+    for (let ring = 1; ring <= 5; ring++) {
+      const points = axes.map((_, i) => pt(i, ring).join(',')).join(' ');
+      svg.appendChild(el('polygon', { points, fill: 'none', stroke: ring === 5 ? '#9fb2ae' : '#d3dedb', 'stroke-width': ring === 5 ? 1.4 : 1 }));
+    }
+    axes.forEach((_, i) => {
+      const [x, y] = pt(i, 5);
+      svg.appendChild(el('line', { x1: cx, y1: cy, x2: x, y2: y, stroke: '#d3dedb', 'stroke-width': 1 }));
+    });
+    const poly = (values, color, fill) => {
+      const points = values.map((v, i) => pt(i, v).join(',')).join(' ');
+      svg.appendChild(el('polygon', { points, fill, stroke: color, 'stroke-width': 2.4, 'stroke-linejoin': 'round' }));
+      values.forEach((v, i) => {
+        const [x, y] = pt(i, v);
+        svg.appendChild(el('circle', { cx: x, cy: y, r: 3.4, fill: color }));
+      });
+    };
+    poly(axes.map(a => a[2]), '#1c6b9e', 'rgba(28,107,158,.13)');
+    poly(axes.map(a => a[1]), '#df5a2c', 'rgba(223,90,44,.14)');
+    axes.forEach(([label], i) => {
+      const [x, y] = pt(i, 5.3);
+      const anchor = x < cx - 10 ? 'end' : x > cx + 10 ? 'start' : 'middle';
+      const t = el('text', { x, y, 'text-anchor': anchor, 'font-family': 'Public Sans, sans-serif', 'font-size': 11.8, fill: '#0c1b1f', 'dominant-baseline': 'middle' });
+      t.textContent = label;
+      svg.appendChild(t);
+    });
+  })();
+</script>
+</body>
+</html>
