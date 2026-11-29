@@ -1,12 +1,7 @@
+import { remoteMcpEndpoint } from '../remote-endpoint.js';
+
 /** Remote Connect endpoints are explicit resources, never local discovery guesses. */
-export function connectEndpoint(value: string): URL {
-  let url: URL;
-  try { url = new URL(value); } catch { throw new Error('Connect requires an explicit HTTPS /mcp endpoint'); }
-  if (url.protocol !== 'https:' || url.username || url.password || value.includes('#') || url.search || url.pathname !== '/mcp') {
-    throw new Error('Connect requires an explicit HTTPS /mcp endpoint without credentials, query or fragment');
-  }
-  return url;
-}
+export const connectEndpoint = remoteMcpEndpoint;
 
 /** Discovery, registration, token exchange and transport cannot leave the approved origin. */
 export function sameOriginFetch(endpoint: URL, signal?: AbortSignal): typeof fetch {

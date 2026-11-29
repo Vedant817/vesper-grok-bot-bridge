@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { Redactor } from '../safety.js';
-import { connectEndpoint } from '../connect/security.js';
+import { remoteMcpEndpoint } from '../remote-endpoint.js';
 
 function preferRequiredVersion(transport: Transport): void {
   const send = transport.send.bind(transport);
@@ -44,7 +44,7 @@ export class McpConnection implements ToolCaller {
   static async connectRemote(endpoint: string, token: string, fetchFn: typeof fetch): Promise<McpConnection> {
     if (!token) throw new Error('MCP bearer token required');
     const client = new Client({ name: 'grok-agent-bridge', version: '0.1.0' }, { capabilities: {} });
-    const transport = new StreamableHTTPClientTransport(connectEndpoint(endpoint), { requestInit: { headers: { Authorization: `Bearer ${token}` } }, fetch: fetchFn });
+    const transport = new StreamableHTTPClientTransport(remoteMcpEndpoint(endpoint), { requestInit: { headers: { Authorization: `Bearer ${token}` } }, fetch: fetchFn });
     preferRequiredVersion(transport);
     try { await client.connect(transport, { timeout: 15000 }); return new McpConnection(client, 'http', transport, token); }
     catch (error) { await client.close().catch(() => {}); throw error; }
