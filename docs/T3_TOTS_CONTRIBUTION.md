@@ -41,5 +41,6 @@ The worker must verify each branch with the T3 Tots Node/Python tests, the manif
 | Order | Branch | PR |
 |---:|---|---|
 | 1 | `fix/t3listen-dry-run` | [#59](https://github.com/Deepusleepy/t3-tots/pull/59) |
+| 2 | `fix/scan-private-fixtures` | [#60](https://github.com/Deepusleepy/t3-tots/pull/60) |
 
-PR #59 changes `tools/t3listen`, its regression test, `manifest.json` and the `t3-install-tools` pin. It records the known `check.sh` public-safety limitation, which the next PR addresses.
+PR #59 changes `tools/t3listen`, its regression test, `manifest.json` and the `t3-install-tools` pin. It records the known `check.sh` public-safety limitation, which PR #60 addresses. PR #60 is scanner/test only and does not add the CI scan, which remains a separate fix.
