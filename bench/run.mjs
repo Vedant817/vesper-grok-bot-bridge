@@ -253,12 +253,13 @@ try {
   execFileSync('git', ['add', '.'], { cwd: repo });
   execFileSync('git', ['commit', '-m', 'fixture'], { cwd: repo });
 
+  const toxiproxyCheck = spawnSync(toxiproxy, ['-version'], { encoding: 'utf8' });
   const environment = {
     node: process.version,
     platform: process.platform,
     arch: process.arch,
     k6: (await run(k6, ['version'])).stdout.trim(),
-    toxiproxy: toxiproxyProcess ? 'started' : 'not used',
+    toxiproxy: String(toxiproxyCheck.stdout || toxiproxyCheck.stderr || '').trim() || 'not available',
     result_dir: resultDir,
   };
   await writeFile(join(resultDir, 'environment.json'), JSON.stringify(environment, null, 2));
