@@ -1,0 +1,292 @@
+version: 1
+repository: Vesper / grok-bot-mcp-agent
+updated: 2026-11-29
+scope: >
+  Single-package modular monolith. Modules are internal ownership boundaries, not
+  separately published packages. Extraction requires a demonstrated consumer,
+  dependency-isolation or testing benefit and an ADR.
+conventions:
+  paths: Repository-relative source paths owned by exactly one module.
+  public: Supported entrypoints for other modules; other module internals are private.
+  allowed_dependencies: Module IDs this module may import in production code.
+  tests: Primary regression locations; not necessarily exhaustive.
+modules:
+  - id: core-contracts
+    purpose: Stable types, safety policy, JSON-RPC primitives, bounded text and endpoint validation.
+    public:
+      - src/contracts.ts
+      - src/safety.ts
+      - src/rpc.ts
+      - src/text.ts
+      - src/remote-endpoint.ts
+      - src/config.ts
+    paths:
+      - src/contracts.ts
+      - src/safety.ts
+      - src/rpc.ts
+      - src/text.ts
+      - src/remote-endpoint.ts
+      - src/config.ts
+    allowed_dependencies: [core-contracts]
+    platforms: [win32, linux, darwin]
+    configuration: none
+    state: none
+    lifecycle: library
+    tests: [tests/core.test.ts, tests/safety.test.ts, tests/adapters.test.ts]
+    distribution: internal
+    extraction: Candidate only if a second repository needs the same contracts; avoid publishing policy-bearing safety code prematurely.
+    upstream: []
+
+  - id: runtime-evidence
+    purpose: Worktrees, change fingerprints, AST symbol summaries, verifier execution, memory and task DAG validation.
+    public:
+      - src/worktree.ts
+      - src/verification.ts
+      - src/memory.ts
+      - src/symbols.ts
+      - src/task-graph.ts
+    paths:
+      - src/worktree.ts
+      - src/verification.ts
+      - src/memory.ts
+      - src/symbols.ts
+      - src/task-graph.ts
+    allowed_dependencies: [core-contracts]
+    platforms: [win32, linux, darwin]
+    configuration: Owner-provided verifier executable and arguments.
+    state: Owned worktrees and run evidence; no global state.
+    lifecycle: Per-run resources, retained after failure.
+    tests: [tests/core.test.ts, tests/application.test.ts, tests/native-sessions.test.ts]
+    distribution: internal
+    extraction: Worktree and verifier are plausible future packages; first prove an external consumer.
+    upstream: []
+
+  - id: legacy-supervisor
+    purpose: Optional API-key Grok supervisor, reasoner and bounded run loop.
+    public:
+      - src/application.ts
+      - src/supervisor.ts
+      - src/grok.ts
+    paths:
+      - src/application.ts
+      - src/supervisor.ts
+      - src/grok.ts
+    allowed_dependencies: [core-contracts, runtime-evidence, provider-adapters, mcp-protocol, t3-integration]
+    platforms: [win32, linux, darwin]
+    configuration: Legacy config with repository, worker adapter, verifier and optional xAI API key.
+    state: Per-run worktree and evidence directory.
+    lifecycle: One active run per application instance.
+    tests: [tests/application.test.ts, tests/core.test.ts]
+    distribution: internal; legacy mode shipped in the same package
+    extraction: Keep separate from the bridge service; do not make the bridge depend on it.
+    upstream: []
+
+  - id: host-payload
+    purpose: Bounded, redacted host-visible session pages and capability manifests.
+    public:
+      - src/payload.ts
+    paths:
+      - src/payload.ts
+    allowed_dependencies: [core-contracts, bridge-core]
+    platforms: [win32, linux, darwin]
+    configuration: PAYLOAD_LIMITS compile-time budgets.
+    state: none
+    lifecycle: library
+    tests: [tests/payload.test.ts, tests/bridge-mcp.test.ts]
+    distribution: internal
+    extraction: Candidate if another MCP control plane needs the same payload budget rules.
+    upstream: []
+
+  - id: bridge-core
+    purpose: Session lifecycle, durable routing, monitoring, MCP tool registration and bridge composition.
+    public:
+      - src/bridge/service.ts
+      - src/bridge/router.ts
+      - src/bridge/tools.ts
+      - src/bridge/application.ts
+    paths:
+      - src/bridge/service.ts
+      - src/bridge/router.ts
+      - src/bridge/tools.ts
+      - src/bridge/application.ts
+      - src/bridge/types.ts
+      - src/bridge/config.ts
+      - src/bridge/monitoring.ts
+    allowed_dependencies: [core-contracts, runtime-evidence, host-payload, provider-registry, provider-adapters, t3-integration, mcp-protocol]
+    platforms: [win32, linux, darwin]
+    configuration: Strict owner bridge configuration; roots, verifier, limits, optional T3 block.
+    state: Per-session snapshots, routing receipts and owner token; filesystem state outside repositories.
+    lifecycle: Single bridge instance owns state directory; explicit close and recovery.
+    tests: [tests/bridge.test.ts, tests/bridge-mcp.test.ts, tests/routing.test.ts, tests/monitoring.test.ts, tests/t3-spawn.test.ts]
+    distribution: internal
+    extraction: High risk because of the large service surface; deepen behind smaller session/evidence modules before extraction.
+    upstream: []
+
+  - id: provider-registry
+    purpose: Provider discovery, executable/model probing and worker creation seam.
+    public:
+      - src/bridge/provider.ts
+      - src/bridge/acp-discovery.ts
+    paths:
+      - src/bridge/provider.ts
+      - src/bridge/acp-discovery.ts
+    allowed_dependencies: [core-contracts, provider-adapters]
+    platforms: [win32, linux, darwin]
+    configuration: Owner provider overrides; never MCP arguments.
+    state: none
+    lifecycle: Discovery may spawn short-lived probe processes.
+    tests: [tests/provider-discovery.test.ts, tests/provider-cli.test.ts, tests/native-sessions.test.ts]
+    distribution: internal
+    extraction: Candidate for a provider-pack SDK after the adapter contract is stable.
+    upstream: []
+
+  - id: provider-adapters
+    purpose: Native ACP, Codex app-server, Claude stream-json and PTY worker implementations.
+    public:
+      - src/adapters/acp.ts
+      - src/adapters/codex.ts
+      - src/adapters/claude.ts
+      - src/adapters/pty.ts
+      - src/adapters/rpc-worker.ts
+      - src/adapters/scoped-path.ts
+    paths:
+      - src/adapters/acp.ts
+      - src/adapters/codex.ts
+      - src/adapters/claude.ts
+      - src/adapters/pty.ts
+      - src/adapters/rpc-worker.ts
+      - src/adapters/scoped-path.ts
+    allowed_dependencies: [core-contracts]
+    platforms: [win32, linux, darwin]
+    configuration: Native executable, arguments, model and optional auth method from owner config.
+    state: Child-process lifecycle only; no durable state.
+    lifecycle: Explicit start/cancel/close with bounded cleanup.
+    tests: [tests/adapters.test.ts, tests/native-sessions.test.ts, tests/native-lifecycle.test.ts, tests/pty-lifecycle.test.ts]
+    distribution: internal
+    extraction: Strong candidate for provider packs once a second consumer exists; keep the Worker contract tiny.
+    upstream: []
+
+  - id: mcp-protocol
+    purpose: MCP SDK transport boundaries and server-side tool exposure.
+    public:
+      - src/adapters/mcp.ts
+      - src/server.ts
+    paths:
+      - src/adapters/mcp.ts
+      - src/server.ts
+    allowed_dependencies: [core-contracts, bridge-core, host-payload, provider-registry, t3-integration]
+    platforms: [win32, linux, darwin]
+    configuration: MCP endpoint, bearer/OAuth token and loopback bind.
+    state: In-memory server sessions; no business state.
+    lifecycle: Per-connection sessions with idle expiry and close.
+    tests: [tests/mcp.test.ts, tests/bridge-mcp.test.ts, tests/stdio-lifecycle.test.ts]
+    distribution: internal
+    extraction: Keep transport code free of bridge policy; candidate for a protocol package later.
+    upstream:
+      - '@modelcontextprotocol/sdk'
+
+  - id: t3-integration
+    purpose: T3 MCP thread control, T3 Connect enrollment/launcher and native spawn receipts.
+    public:
+      - src/adapters/t3.ts
+      - src/bridge/t3-provider.ts
+      - src/bridge/t3-spawn.ts
+      - src/connect/index.ts
+    paths:
+      - src/adapters/t3.ts
+      - src/bridge/t3-provider.ts
+      - src/bridge/t3-spawn.ts
+      - src/connect/connection.ts
+      - src/connect/index.ts
+      - src/connect/launcher.ts
+      - src/connect/oauth.ts
+      - src/connect/security.ts
+      - src/connect/store.ts
+    allowed_dependencies: [core-contracts, provider-adapters, provider-registry, mcp-protocol, managed-runtime, host-payload]
+    known_exceptions:
+      - to: managed-runtime
+        reason: Connect credential storage reuses managed-home credential/path primitives; extract a narrow platform-security module before removing this edge.
+    platforms: [win32, linux, darwin]
+    configuration: Explicit T3 project, endpoint and Connect credential reference.
+    state: Connect credential store and durable spawn receipts.
+    lifecycle: Connect enrollment is explicit; no automatic backend switch or replay.
+    tests: [tests/adapters.test.ts, tests/t3-selection.test.ts, tests/t3-spawn.test.ts, tests/connect-oauth.test.ts, tests/connect-store.test.ts]
+    distribution: internal
+    extraction: Keep T3 outward Connect distinct from the bridge's inward MCP server.
+    upstream:
+      - 'pingdotgg/t3code'
+
+  - id: remote-access
+    purpose: Public remote listener, OAuth/PKCE, owner approval, tunnel configuration and key derivation.
+    public:
+      - src/remote/http.ts
+      - src/remote/oauth.ts
+      - src/remote/config.ts
+    paths:
+      - src/remote/http.ts
+      - src/remote/oauth.ts
+      - src/remote/config.ts
+      - src/remote/key-derivation.ts
+      - src/remote/owner-auth.ts
+      - src/remote/tunnel.ts
+    allowed_dependencies: [core-contracts, managed-runtime]
+    platforms: [win32, linux, darwin]
+    configuration: Explicit HTTPS origin, port, OAuth owner approval and optional tunnel command.
+    state: Remote config and owner signing key in the managed home.
+    lifecycle: Listener/tunnel start and close; local daemon remains independent.
+    tests: [tests/remote-config.test.ts, tests/remote-http.test.ts, tests/remote-oauth.test.ts, tests/remote-owner-auth.test.ts, tests/remote-tunnel.test.ts]
+    distribution: internal
+    extraction: Candidate after auth semantics stabilize; do not merge with T3 Connect merely because both use OAuth.
+    upstream:
+      - '@modelcontextprotocol/sdk'
+
+  - id: managed-runtime
+    purpose: Per-user installation, protected credentials, daemon lifecycle, control IPC, client registration and stdio proxy.
+    public:
+      - src/managed/runtime.ts
+      - src/managed/cli.ts
+      - src/managed/install.ts
+    paths:
+      - src/managed/runtime.ts
+      - src/managed/cli.ts
+      - src/managed/install.ts
+      - src/managed/clients.ts
+      - src/managed/control.ts
+      - src/managed/credentials.ts
+      - src/managed/paths.ts
+      - src/managed/powershell.ts
+      - src/managed/process.ts
+      - src/managed/proxy.ts
+      - src/managed/startup.ts
+    allowed_dependencies: [core-contracts, bridge-core, mcp-protocol, remote-access, provider-registry, t3-integration, provider-adapters]
+    platforms: [win32, linux, darwin]
+    configuration: Managed home, repository enrollment and autostart choices.
+    state: Installation records, DPAPI credential, daemon receipt, control key and remote config.
+    lifecycle: One daemon owner; explicit start/stop; startup error diagnostics.
+    tests: [tests/managed-credentials.test.ts, tests/managed-install.test.ts, tests/managed-runtime.test.ts, tests/cli.test.ts]
+    distribution: internal
+    extraction: Platform-specific credential/startup code is a future package; keep POSIX behavior separately tested before claiming portability.
+    upstream:
+      - 'Microsoft DPAPI / PowerShell platform APIs'
+
+  - id: cli-entrypoints
+    purpose: Executable command routing and owner-only enrollment commands.
+    public:
+      - src/index.ts
+      - src/provider-cli.ts
+      - src/connect-cli.ts
+      - src/remote-cli.ts
+    paths:
+      - src/index.ts
+      - src/provider-cli.ts
+      - src/connect-cli.ts
+      - src/remote-cli.ts
+    allowed_dependencies: [all]
+    platforms: [win32, linux, darwin]
+    configuration: Command-line arguments and owner home.
+    state: none beyond delegated modules.
+    lifecycle: Process entrypoint; each command returns or stays resident.
+    tests: [tests/cli.test.ts, tests/connect-cli.test.ts, tests/provider-cli.test.ts]
+    distribution: shipped binaries grok-supervisor and grok-agent-bridge
+    extraction: Keep command parsing thin; move behavior into owning modules before adding commands.
+    upstream: []
