@@ -35,6 +35,16 @@ describe('host payload budgets', () => {
     expect(page.hasMore).toBe(false);
   });
 
+  it('clips an oversized structured event instead of returning an empty page', () => {
+    const permission: BridgeEvent = { cursor: 9, event: { type: 'permission', id: 'p', request: { command: 'x'.repeat(4000), description: 'y'.repeat(4000) } } };
+    const page = boundEvents([permission], 0, { maxEvents: 1, maxChars: 1000 });
+    expect(page.events).toHaveLength(1);
+    expect(page.events[0].cursor).toBe(9);
+    expect(page.events[0].event).toMatchObject({ type: 'output', text: expect.stringContaining('permission event clipped') });
+    expect(page.bytes).toBeLessThanOrEqual(1200);
+    expect(page.clippedEvents).toBe(1);
+  });
+
   it('caps the capability manifest and reports the T3 route explicitly', () => {
     const compact = capabilityManifest({ t3: false, router: true });
     expect(compact.contract).toBe('grok-agent-bridge/1');

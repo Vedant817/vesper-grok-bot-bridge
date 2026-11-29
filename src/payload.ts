@@ -54,6 +54,16 @@ function clipEvent(event: BridgeEvent, maxChars: number): BridgeEvent {
       text[key] = `${(text[key] as string).slice(0, Math.max(0, maxChars - 1))}…`;
     }
   }
+  if (jsonBytes(copy) > maxChars) {
+    const serialized = JSON.stringify(event.event);
+    return {
+      ...event,
+      event: {
+        type: 'output',
+        text: clip(`[${event.event.type} event clipped by bridge payload budget] ${serialized}`, Math.max(256, maxChars - 64)),
+      },
+    } as BridgeEvent;
+  }
   return copy;
 }
 
