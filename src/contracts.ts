@@ -12,7 +12,7 @@ export class PendingRequestResolvedError extends Error {
 export interface Verification { passed: boolean; output: string }
 /** Terminal outcome of one bounded legacy supervisor run. */
 export interface RunResult { state: 'completed' | 'stopped' | 'failed'; reason: string; turns: number }
-export type ToolCallStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled';
+export type ToolCallStatus = 'pending' | 'in_progress' | 'paused' | 'completed' | 'failed' | 'cancelled';
 export interface ToolCallEvent {
   type: 'tool_call';
   id: string;

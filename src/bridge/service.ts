@@ -178,13 +178,14 @@ export class BridgeService {
   discover(detail: CatalogDetail = "full") {
     return this.clean(
       this.providers.map(
-        ({ id, label, models, available, reason, protocol, acp }) => ({
+        ({ id, label, models, available, reason, protocol, acp, acpVersion }) => ({
           id,
           label: clip(label, PAYLOAD_LIMITS.catalogLabelChars),
           models: detail === "full" ? models : capArray(models, PAYLOAD_LIMITS.catalogModelsPerProvider),
           available,
           ...(reason ? { reason: clip(reason, PAYLOAD_LIMITS.catalogReasonChars) } : {}),
           ...(protocol ? { protocol } : {}),
+          ...(acpVersion ? { acpVersion } : {}),
           ...(acp
             ? {
                 acp:

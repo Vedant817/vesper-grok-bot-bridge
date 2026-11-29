@@ -35,6 +35,13 @@ it('publishes ACP enrollment preserving every existing owner field and no authen
   expect(fake.probe).toHaveBeenCalledOnce(); expect(fake.start).not.toHaveBeenCalled(); expect(fake.release).toHaveBeenCalledOnce();
   expect((await readdir(home)).filter(file => file.endsWith('.tmp'))).toEqual([]);
 });
+it('enrolls an ACP v2 provider explicitly without changing other owner fields', async () => {
+  expect(await providerCli(add('--acp-version', '2', '--models', '["v2-model"]'))).toBe(true);
+  const saved = JSON.parse(await contents()), original = JSON.parse(previous);
+  expect(saved.providers.fixture).toMatchObject({ protocol: 'acp', acpVersion: 2, models: ['v2-model'] });
+  expect(saved).toMatchObject({ stateDirectory: original.stateDirectory, t3: original.t3 });
+  expect(fake.probe).toHaveBeenCalledWith(expect.any(Function), 30000, 2);
+});
 it('does not probe or mutate when ownership is unverified', async () => {
   fake.assert.mockRejectedValueOnce(new Error('unverified owner'));
   await expect(providerCli(add())).rejects.toThrow('unverified');
