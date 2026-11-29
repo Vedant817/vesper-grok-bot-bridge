@@ -23,7 +23,7 @@ This is the tested connection surface for the current checkout. It is not a clai
 | Antigravity | not installed | ACP | Unavailable | Not run | Enroll a supported standalone executable |
 | T3 | not installed/configured on this host | T3 MCP | Not run | Not run | Use the native T3 route or explicit T3 Connect configuration |
 
-Raw evidence: [conformance/2026-11-29.json](conformance/2026-11-29.json). Reproduce with `npm run conformance:providers`.
+Raw evidence: [conformance/2026-11-29.json](conformance/2026-11-29.json). Reproduce with `npm run conformance:providers`. Per-bot setup steps are in [CONNECTING_BOTS.md](CONNECTING_BOTS.md).
 
 ## What “supported” means
 

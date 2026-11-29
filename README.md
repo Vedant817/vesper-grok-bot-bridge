@@ -5,7 +5,7 @@
 
 Use Grok Bot to supervise coding agents: start a task, inspect the agent's response, resolve delegated technical input, request improvements in the same session, and review real verification before accepting work.
 
-Explore the [system design diagrams, technology stack and architecture walkthrough](docs/SYSTEM_DESIGN.md). For current module ownership, dependency rules, portability and migration status, start with the [architecture audit](docs/architecture/AUDIT.md) and [MODULES.yaml](MODULES.yaml). Performance and weak-network results are in the [benchmark report](docs/benchmarks/REPORT.md); tested CLI/bot connections and version limits are in the [connection matrix](docs/CONNECTIONS_MATRIX.md).
+Explore the [system design diagrams, technology stack and architecture walkthrough](docs/SYSTEM_DESIGN.md). For current module ownership, dependency rules, portability and migration status, start with the [architecture audit](docs/architecture/AUDIT.md) and [MODULES.yaml](MODULES.yaml). Performance and weak-network results are in the [benchmark report](docs/benchmarks/REPORT.md); tested CLI/bot connections and version limits are in the [connection matrix](docs/CONNECTIONS_MATRIX.md) and [connection guide](docs/CONNECTING_BOTS.md).
 
 ## Choose your setup
 

@@ -5,7 +5,8 @@
 - `npm run conformance:providers` passed. It created a disposable repo/state, ran the real bridge over MCP for ACP v1 and v2 fixtures, and probed installed CLIs read-only.
 - Real discovery: Codex `0.172.0` (app-server, 10 models), Claude Code `2.1.332` (stream-json executable), OpenCode `2.4.2` (ACP v1, 621 models), Grok Build `1.0.92` (ACP v1, cached-token/grok.com auth). Antigravity and T3 were unavailable on this host.
 - ACP v1 fixture passed start, timeline, permission, cancel. ACP v2 fixture passed start, message/tool/plan updates, idle completion and cancel. Real OpenCode and Grok Build both rejected the ACP v2 probe as `not-v2`; they remain v1 providers.
-- No real provider credentials or live turns were used. The tested connection matrix and UX guidance are in [CONNECTIONS_MATRIX.md](CONNECTIONS_MATRIX.md); raw evidence is [conformance/2026-11-29.json](conformance/2026-11-29.json).
+- No real provider credentials or live turns were used. The tested connection matrix and UX guidance are in [CONNECTIONS_MATRIX.md](CONNECTIONS_MATRIX.md) and [CONNECTING_BOTS.md](CONNECTING_BOTS.md); raw evidence is [conformance/2026-11-29.json](conformance/2026-11-29.json).
+- `npm run connection:lab` passed: bearer rejection without a token, Streamable HTTP initialize/tool calls, legacy SSE fallback, capability profile, session list and authenticated `/healthz`. It does not emulate hosted Grok/ChatGPT/Claude/Muse OAuth UIs or public ingress.
 - Limits: fixture certifications are not live-provider certifications. Codex/Claude live sessions, ACP v2 real agents, T3 and cloud-bot OAuth remain separate acceptance gates.
 
 ## ACP v2 Preview checkpoint: 2026-11-29
