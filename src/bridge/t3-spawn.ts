@@ -15,7 +15,7 @@ export const t3SpawnInputSchema = z.object({
   requestId: z.string().min(1).max(PAYLOAD_LIMITS.requestIdChars),
   title: z.string().min(1).max(PAYLOAD_LIMITS.titleChars).optional(),
   runtimeMode: z.enum(['approval-required', 'auto-accept-edits', 'auto', 'full-access']).default('approval-required'),
-  worktreeBase: z.string().min(1).max(PAYLOAD_LIMITS.titleChars).optional(),
+  worktreeBase: z.string().min(1).max(PAYLOAD_LIMITS.titleChars).refine(value => !/[\s\x00-\x1f]/.test(value) && !value.startsWith('-') && !value.includes('..'), 'Invalid worktree base ref').optional(),
 }).strict();
 export type T3SpawnInput = z.infer<typeof t3SpawnInputSchema>;
 
@@ -242,14 +242,15 @@ export class T3Spawner {
   }
 
   private remember(record: StoredReceipt) {
+    if (this.state.receipts.length >= 500) {
+      const removable = this.state.receipts
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => item.state !== 'prepared')
+        .sort((a, b) => a.item.at.localeCompare(b.item.at))[0];
+      if (!removable) throw fail('T3_SPAWN_RECEIPT_CAPACITY', 'receipt store is full of uncertain launches; inspect T3 before spawning more');
+      this.state.receipts.splice(removable.index, 1);
+    }
     this.state.receipts.push(record);
-    if (this.state.receipts.length <= 500) return;
-    const removable = this.state.receipts
-      .map((item, index) => ({ item, index }))
-      .filter(({ item }) => item.state !== 'prepared')
-      .sort((a, b) => a.item.at.localeCompare(b.item.at))[0];
-    if (!removable) throw fail('T3_SPAWN_RECEIPT_CAPACITY', 'receipt store is full of uncertain launches; inspect T3 before spawning more');
-    this.state.receipts.splice(removable.index, 1);
   }
 
   private replace(record: StoredReceipt) {

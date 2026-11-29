@@ -113,6 +113,7 @@ describe('native T3 spawn receipts', () => {
     const list = await spawner.projects(50);
     expect(list).toMatchObject({ total: 60, truncated: true });
     expect(list.projects).toHaveLength(50);
+    expect(() => t3SpawnInputSchema.parse({ ...input, worktreeBase: '-bad ref' })).toThrow('worktree base');
     await spawner.spawn(t3SpawnInputSchema.parse({ ...input, worktreeBase: 'main' }));
     expect(state.calls.find(call => call.name === 't3_thread_launch')!.args.workspaceStrategy).toEqual({ type: 'worktree', baseRef: 'main' });
   });
