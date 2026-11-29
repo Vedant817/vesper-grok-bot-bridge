@@ -33,5 +33,13 @@ The worker must verify each branch with the T3 Tots Node/Python tests, the manif
 
 ## Status
 
-- **In progress:** the worker thread is running in the `t3-tots` worktree. PR URLs will be recorded here once opened.
+- **In progress:** the worker thread is running in the `t3-tots` worktree.
 - No T3 Tots branch, commit or PR existed before this handoff; the fork was clean at `1d87d0e`.
+
+## Opened PRs
+
+| Order | Branch | PR |
+|---:|---|---|
+| 1 | `fix/t3listen-dry-run` | [#59](https://github.com/Deepusleepy/t3-tots/pull/59) |
+
+PR #59 changes `tools/t3listen`, its regression test, `manifest.json` and the `t3-install-tools` pin. It records the known `check.sh` public-safety limitation, which the next PR addresses.
