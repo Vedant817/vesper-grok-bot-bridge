@@ -13,7 +13,9 @@ input.on('line', line => {
       authMethods: [],
     } });
   } else if (message.method === 'session/new') {
-    send({ id: message.id, result: { sessionId: 'v2-session', configOptions: [], availableCommands: [] } });
+    send({ id: message.id, result: { sessionId: 'v2-session', configOptions: [{ configId: 'model', category: 'model', type: 'select', options: [{ value: 'fixture-v2' }] }], availableCommands: [] } });
+  } else if (message.method === 'session/set_config_option') {
+    send({ id: message.id, result: { configOptions: [{ configId: 'model', category: 'model', type: 'select', options: [{ value: 'fixture-v2' }] }] } });
   } else if (message.method === 'session/resume') {
     send({ id: message.id, result: { sessionId: 'v2-session', configOptions: [], availableCommands: [] } });
     update({ sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
