@@ -26,6 +26,8 @@ it.each(['/mcp', '/sse'])('exposes the actual bridge workflow over %s without an
     expect(capabilities.routes.bridge.tools).toContain('agent_dispatch');
     expect(capabilities.routes.bridge.tools).toContain('agent_timeline');
     expect(capabilities.events).toContain('tool_call');
+    expect(capabilities.profile).toBe('grok-agent-bridge/2');
+    expect(capabilities.transport).toMatchObject({ compactEvents: true, sessionIdle: true });
     const compact = await client.call<any>('agent_discover', { detail: 'compact' });
     expect(compact.find((p: any) => p.id === 'codex')?.models).toEqual(['fixture']);
     const input = { provider: 'codex', model: 'fixture', directory: repository, task: 'Inspect fixture', requestId: 'stable-request' };
@@ -40,8 +42,17 @@ it.each(['/mcp', '/sse'])('exposes the actual bridge workflow over %s without an
     const timeline = await client.call<any>('agent_timeline', { sessionId: session.id });
     expect(timeline.events.map((item: any) => item.event.type)).toEqual(['tool_call', 'plan', 'usage', 'commands', 'mode', 'notice']);
     expect(timeline.events[0].event).toMatchObject({ id: 'call-1', name: 'Delete files', kind: 'delete', status: 'pending' });
+    const compactRead = await client.call<any>('agent_read', { sessionId: session.id });
+    expect(compactRead).not.toHaveProperty('task');
+    expect(compactRead).not.toHaveProperty('worktree');
+    expect(compactRead.pending).toHaveLength(1);
+    const full = await client.call<any>('agent_read', { sessionId: session.id, detail: 'full' });
+    expect(full.task).toContain('Inspect fixture');
+    expect(full.worktree).toBeTruthy();
     const toolOnly = await client.call<any>('agent_read', { sessionId: session.id, types: ['tool_call'] });
     expect(toolOnly.events.map((item: any) => item.event.type)).toEqual(['tool_call']);
+    expect(toolOnly.events[0].event.args).toBeUndefined();
+    expect(toolOnly.events[0].event.result).toBeUndefined();
     const dispatched = await client.call<any>('agent_dispatch', { taskKey: 'fixture-task', requestId: 'bind-existing', provider: 'codex', model: 'fixture', directory: repository, instruction: 'Continue after approval', sessionId: session.id });
     expect(dispatched.instructionSubmitted).toBe(false); expect(dispatched.session.id).toBe(session.id);
     const observed = await client.call<any[]>('agent_monitor', {}); expect(observed.find(s => s.id === session.id)?.pending).toHaveLength(1);

@@ -1,4 +1,5 @@
 import type { BridgeEvent, SessionSnapshot } from './bridge/types.js';
+import type { WorkerEvent } from './contracts.js';
 import { capArray, clip } from './text.js';
 
 export { capArray, clip } from './text.js';
@@ -12,6 +13,8 @@ export const PAYLOAD_LIMITS = {
   modelChars: 200,
   readEvents: 40,
   readChars: 12000,
+  transportReadEvents: 20,
+  transportReadChars: 6000,
   catalogModelsPerProvider: 40,
   catalogReasonChars: 240,
   catalogLabelChars: 120,
@@ -105,9 +108,11 @@ export type CatalogDetail = 'compact' | 'full';
 
 export interface CapabilityManifest {
   contract: string;
+  profile: string;
   routes: Record<string, { available: boolean; tools: string[]; limits?: Record<string, number>; reason?: string }>;
   status: string[];
   events: string[];
+  transport: { compactEvents: boolean; detail: ReadDetail[]; sessionIdle: boolean };
 }
 
 /** A host-neutral route/limit card. It deliberately excludes tool schemas and provider catalogs. */
@@ -119,6 +124,7 @@ export function capabilityManifest(options: { t3: boolean; router: boolean }): C
   ];
   return {
     contract: 'grok-agent-bridge/1',
+    profile: 'grok-agent-bridge/2',
     routes: {
       bridge: {
         available: true,
@@ -128,6 +134,8 @@ export function capabilityManifest(options: { t3: boolean; router: boolean }): C
           requestIdChars: PAYLOAD_LIMITS.requestIdChars,
           readEvents: PAYLOAD_LIMITS.readEvents,
           readChars: PAYLOAD_LIMITS.readChars,
+          transportReadEvents: PAYLOAD_LIMITS.transportReadEvents,
+          transportReadChars: PAYLOAD_LIMITS.transportReadChars,
           catalogModelsPerProvider: PAYLOAD_LIMITS.catalogModelsPerProvider,
         },
       },
@@ -154,6 +162,7 @@ export function capabilityManifest(options: { t3: boolean; router: boolean }): C
       'T3_PROJECT_LIST_UNAVAILABLE', 'T3_PROVIDER_CATALOG_UNAVAILABLE', 'T3_SPAWN_UNAVAILABLE',
     ],
     events: ['output', 'question', 'permission', 'tool_call', 'plan', 'usage', 'notice', 'commands', 'mode', 'completed', 'failed'],
+    transport: { compactEvents: true, detail: ['summary', 'full'], sessionIdle: true },
   };
 }
 
@@ -176,3 +185,35 @@ export function compactSession(snapshot: SessionSnapshot) {
     error: snapshot.error ? clip(snapshot.error, 500) : undefined,
   };
 }
+
+export type ReadDetail = 'summary' | 'full';
+
+/** Minimal session header for network reads; task/worktree/evidence stay local unless full detail is requested. */
+export function compactSessionView(snapshot: SessionSnapshot) {
+  return {
+    id: snapshot.id,
+    provider: snapshot.provider,
+    model: snapshot.model,
+    status: snapshot.status,
+    ...(snapshot.nativeId ? { nativeId: snapshot.nativeId } : {}),
+    turns: snapshot.turns,
+    cursor: snapshot.cursor,
+    pending: snapshot.pending,
+    ...(snapshot.createdAt ? { createdAt: snapshot.createdAt } : {}),
+    ...(snapshot.updatedAt ? { updatedAt: snapshot.updatedAt } : {}),
+    ...(snapshot.lastActivityAt ? { lastActivityAt: snapshot.lastActivityAt } : {}),
+    ...(snapshot.executionUncertain ? { executionUncertain: true } : {}),
+    ...(snapshot.error ? { error: clip(snapshot.error, 500) } : {}),
+  };
+}
+
+/** Strip bulky tool arguments/results from summary reads; full detail remains available by request. */
+export function compactEvent(event: WorkerEvent): WorkerEvent {
+  if (event.type !== 'tool_call') return event;
+  const { args: _args, result: _result, ...rest } = event;
+  return {
+    ...rest,
+    ...(rest.locations?.length ? { locations: rest.locations.slice(0, 10) } : {}),
+  };
+}
+

@@ -28,16 +28,19 @@ import {
   type BridgeConfig,
 } from "./config.js";
 import type { Provider } from "./provider.js";
-import type { Evidence, SessionSnapshot, StartSession } from "./types.js";
+import type { Evidence, SessionSnapshot, StartSession, BridgeEvent } from "./types.js";
 import { SessionStore } from "./session-store.js";
 import {
   boundEvents,
   capArray,
   clip,
+  compactEvent,
   compactSession,
+  compactSessionView,
   PAYLOAD_LIMITS,
   type CatalogDetail,
   type ReadBudget,
+  type ReadDetail,
 } from "../payload.js";
 
 interface Live {
@@ -55,6 +58,18 @@ const bounded = (value: string, label: string, limit = 16000) => {
   if (!value.trim() || value.length > limit)
     throw new Error(`Invalid ${label}`);
 };
+
+type EventPage = {
+  events: BridgeEvent[];
+  earliestCursor: number;
+  truncated: boolean;
+  hasMore?: boolean;
+  nextCursor?: number;
+  payloadBytes?: number;
+  clippedEvents?: number;
+};
+type FullRead = SessionSnapshot & EventPage;
+type SummaryRead = ReturnType<typeof compactSessionView> & EventPage;
 
 /** Local owner chooses roots, executables, and verification. The MCP caller supplies decisions, never executable configuration. */
 export class BridgeService {
@@ -215,16 +230,24 @@ export class BridgeService {
   listSummaries() {
     return this.clean([...this.sessions.values()].map((l) => compactSession(l.snapshot)));
   }
-  read(id: string, cursor = 0, budget?: ReadBudget) {
+  read(id: string, cursor = 0, budget?: ReadBudget): FullRead {
+    return this.readView(id, cursor, budget, "full");
+  }
+  /** Network view: compact by default; detail:full preserves the local snapshot fields. */
+  readView(id: string, cursor: number | undefined, budget: ReadBudget | undefined, detail: "full"): FullRead;
+  readView(id: string, cursor?: number, budget?: ReadBudget, detail?: "summary"): SummaryRead;
+  readView(id: string, cursor: number | undefined, budget: ReadBudget | undefined, detail: ReadDetail): FullRead | SummaryRead;
+  readView(id: string, cursor = 0, budget?: ReadBudget, detail: ReadDetail = "summary"): FullRead | SummaryRead {
     if (!Number.isSafeInteger(cursor) || cursor < 0)
       throw new Error("Invalid cursor");
     const s = this.get(id).snapshot;
     const bounded = budget
       ? boundEvents(s.events, cursor, budget)
       : undefined;
-    return this.clean({
-      ...s,
-      events: bounded?.events ?? s.events.filter((e) => e.cursor > cursor),
+    const events = bounded?.events ?? s.events.filter((e) => e.cursor > cursor);
+    const page = {
+      ...(detail === "full" ? s : compactSessionView(s)),
+      events: detail === "summary" ? events.map((event) => ({ ...event, event: compactEvent(event.event) })) : events,
       earliestCursor: s.events[0]?.cursor ?? s.cursor + 1,
       truncated: bounded?.truncated ?? cursor < (s.events[0]?.cursor ?? 1) - 1,
       ...(bounded
@@ -235,7 +258,8 @@ export class BridgeService {
             clippedEvents: bounded.clippedEvents,
           }
         : {}),
-    });
+    };
+    return this.clean(page) as FullRead | SummaryRead;
   }
   monitor(options: { stallAfterMs?: number } = {}) {
     const stallAfterMs = options.stallAfterMs ?? this.config.stallAfterMs;
@@ -257,13 +281,14 @@ export class BridgeService {
     timeoutMs = 30000,
     signal?: AbortSignal,
     budget?: ReadBudget,
+    detail: ReadDetail = "summary",
   ) {
     if (!Number.isFinite(timeoutMs) || timeoutMs < 0)
       throw new Error("Invalid timeoutMs");
     const deadline = performance.now() + Math.min(timeoutMs, 30000);
     while (true) {
       signal?.throwIfAborted();
-      const snapshot = this.read(id, afterCursor, budget);
+      const snapshot = this.readView(id, afterCursor, budget, detail);
       if (
         snapshot.events.length ||
         snapshot.pending.length ||

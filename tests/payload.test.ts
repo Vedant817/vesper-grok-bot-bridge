@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capabilityManifest, clip, boundEvents, compactSession, PAYLOAD_LIMITS } from '../src/payload.js';
+import { capabilityManifest, clip, boundEvents, compactEvent, compactSession, compactSessionView, PAYLOAD_LIMITS } from '../src/payload.js';
 import type { BridgeEvent, SessionSnapshot } from '../src/bridge/types.js';
 
 function event(cursor: number, text: string): BridgeEvent {
@@ -73,6 +73,8 @@ describe('host payload budgets', () => {
     expect(compact.routes.bridge.tools).toContain('agent_dispatch');
     expect(compact.events).toContain('tool_call');
     expect(compact.events).toContain('usage');
+    expect(compact.profile).toBe('grok-agent-bridge/2');
+    expect(compact.transport.compactEvents).toBe(true);
     expect(Buffer.byteLength(JSON.stringify(compact))).toBeLessThanOrEqual(PAYLOAD_LIMITS.capabilitiesChars);
     expect(capabilityManifest({ t3: true, router: false }).routes.t3.tools).toEqual(['agent_t3_projects', 'agent_t3_spawn']);
   });
@@ -90,5 +92,39 @@ describe('host payload budgets', () => {
     expect(compact.pending).toBe(0);
     expect(compact.error!.length).toBeLessThanOrEqual(500);
     expect(JSON.stringify(compact)).not.toContain('private');
+  });
+
+  it('builds a transport view and strips bulky tool payloads', () => {
+    const snapshot = {
+      id: 's', provider: 'p', model: 'm', directory: '/repo', worktree: '/wt', cwd: '/wt',
+      status: 'awaiting_input', turns: 1, task: 'private task', requestId: 'r', fingerprint: 'f',
+      cursor: 4, events: [], pending: [], nativeId: 'native', createdAt: 'a', updatedAt: 'b',
+    } satisfies SessionSnapshot;
+    const view = compactSessionView(snapshot);
+    expect(view).not.toHaveProperty('task');
+    expect(view).not.toHaveProperty('worktree');
+    expect(view).toMatchObject({ id: 's', status: 'awaiting_input', pending: [] });
+    const compact = compactEvent({ type: 'tool_call', id: 'c1', name: 'Read', status: 'completed', args: '{"secret":"x"}', result: 'private output', locations: [{ path: '/repo/a.ts' }] });
+    expect(compact).toMatchObject({ type: 'tool_call', id: 'c1', locations: [{ path: '/repo/a.ts' }] });
+    expect(compact).not.toHaveProperty('args');
+    expect(compact).not.toHaveProperty('result');
+  });
+
+  it('demonstrates a material transport payload reduction', () => {
+    const snapshot = {
+      id: 's', provider: 'p', model: 'm', directory: '/repo', worktree: '/wt', cwd: '/wt',
+      status: 'running', turns: 2, task: 'task '.repeat(100), requestId: 'request-id', fingerprint: 'f'.repeat(64),
+      cursor: 2, pending: [], nativeId: 'native',
+      events: [
+        { cursor: 1, event: { type: 'tool_call', id: 'c1', name: 'Read', status: 'completed', args: 'a'.repeat(2000), result: 'r'.repeat(4000), locations: [{ path: '/repo/a.ts', line: 1 }] } },
+        { cursor: 2, event: { type: 'output', text: 'output '.repeat(100) } },
+      ],
+    } satisfies SessionSnapshot;
+    const full = JSON.stringify(snapshot);
+    const compact = JSON.stringify({
+      ...compactSessionView(snapshot),
+      events: snapshot.events.map(event => ({ ...event, event: compactEvent(event.event) })),
+    });
+    expect(Buffer.byteLength(compact)).toBeLessThan(Buffer.byteLength(full) * 0.6);
   });
 });
