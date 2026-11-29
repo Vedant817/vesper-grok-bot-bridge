@@ -9,6 +9,7 @@
 - [Provider policy and account risks](PROVIDER_POLICY.md): authentication, subscriptions, hosted use, quotas and human-only steps.
 - [Remote access and network safety](NETWORK_SECURITY.md): T3 Connect vs Tailscale Serve/Funnel, public exposure, ACLs and rollback.
 - [Persistent bridge administration](BRIDGE.md) and [monitoring/recovery](SUPERVISION.md).
+- [Status words and payload budgets](STATUS.md): route selection, uncertain mutations and bounded reads.
 
 ## Publishers and contributors
 

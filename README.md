@@ -20,6 +20,8 @@ Recipients add a published Bot through the Grok Bot Marketplace or a shared temp
 
 A combined Bot is optional for advanced users who connect both resources and select the route explicitly. It is not the default offering and must never silently move work between backends. There is one MCP server implementation in this repository, not one server per CLI. T3's server is a separate product.
 
+The standalone bridge can optionally expose a **native T3 spawn route** when its owner configuration contains a `t3` block. `agent_capabilities` then reports `routes.t3`, and `agent_t3_projects` / `agent_t3_spawn` launch a T3 thread directly through T3 MCP. It creates no bridge worktree and never falls back to a coding CLI. This is not the T3 template and does not install T3; use the CLI route for a managed bridge session. See [status words and payload budgets](docs/STATUS.md).
+
 ## System architecture
 
 The two routes are selected explicitly and use separate MCP servers and credentials.

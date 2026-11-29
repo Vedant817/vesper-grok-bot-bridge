@@ -15,4 +15,6 @@ The current app-owned catalog and local T3 source were read. Runtime JSON contai
 
 Observed lifecycle tools: t3_thread_launch, t3_thread_wait, t3_thread_read, t3_pending_request_list/read/respond, t3_thread_send and t3_thread_interrupt. Pending requests expose questions only and cannot approve runtime permissions. Launch has no retry key; send has clientRequestId. Launch explicitly binds an existing isolated worktree; preparation is checked before accepting that binding.
 
+The bridge's optional native T3 spawn route additionally uses `t3_project_list` and `orchestrator_capabilities`. It validates the exact project, provider and model before preparing a durable receipt, then calls `t3_thread_launch` with the requested `runtimeMode` and `workspaceStrategy`. Because launch has no idempotency key, a prepared-but-unconfirmed receipt is never replayed; the caller must inspect T3 threads. The normal provider route continues to use the existing-worktree strategy and checks the returned model selection.
+
 No private T3 RPC approximation is provided. Changed/unsupported contracts fail explicitly. Live provider execution remains a separate acceptance gate.

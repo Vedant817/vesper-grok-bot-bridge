@@ -25,6 +25,8 @@ Tailscale is an optional transport, not a third route. T3 Connect remains the pr
 
 An advanced user can connect both resources to one Bot, but each task must name its route. Discover the chosen server's schemas, retain IDs with their backend, and never treat an unavailable backend as permission to launch elsewhere. Do not send `agent_*` arguments to `t3_*` tools, assume matching permission ceilings or claim the bridge's verification gate on native T3 operations. No combined marketplace template or automatic cross-backend fallback is shipped.
 
+The standalone bridge can also expose a **native T3 spawn route** when its owner configuration contains a `t3` block. In that mode `agent_capabilities` reports `routes.t3`, and `agent_t3_projects` / `agent_t3_spawn` launch a T3 thread directly through T3 MCP. This is not the T3 template, does not install T3, creates no bridge worktree, and never falls back to a coding CLI. Use it only for a native T3 thread; use the CLI route for a managed bridge session.
+
 ## Marketplace and distribution
 
 An ordinary user adds a Bot through the platform; the `.tgz` source kit is for publishers/contributors or manual setup, not a marketplace requirement. Native publication generates the Add-to-Grok-Bot link. A public link does not prove catalog inclusion. The published template links are listed in the [repository README](../README.md#choose-your-setup). See [publisher instructions](../community/README.md).
