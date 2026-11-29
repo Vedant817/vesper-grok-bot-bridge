@@ -1,0 +1,13 @@
+{
+  "session": "a4d0cd9a-8e8e-4f48-9367-c759342b8533",
+  "events": 2,
+  "bytes": {
+    "summary": 776,
+    "full": 1687,
+    "timeline": 1076
+  },
+  "reduction_percent": 54,
+  "summary_has_task": false,
+  "summary_tool_has_args": false,
+  "full_has_task": true
+}

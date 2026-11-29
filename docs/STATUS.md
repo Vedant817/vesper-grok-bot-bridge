@@ -54,7 +54,7 @@ Unfiltered `agent_read` returns every event type, including text and approvals. 
 
 ## Read pages
 
-`agent_read` and `agent_wait` return:
+`agent_read` and `agent_wait` default to a compact transport view. Use `detail: "full"` when the task, worktree, fingerprint or evidence fields are required. `agent_timeline` is compact. Pages return:
 
 - `events` — the page after `cursor`.
 - `hasMore` — more events are available.
@@ -63,15 +63,18 @@ Unfiltered `agent_read` returns every event type, including text and approvals. 
 - `clippedEvents` — an oversized event was clipped so the cursor can advance.
 - `truncated` — the requested cursor was older than retained history; `earliestCursor` shows the oldest retained cursor.
 
+Summary views omit tool `args`/`result`; request full detail for those bounded summaries. The HTTP `/mcp` table also exposes authenticated `/healthz` counters and returns `429` with `Retry-After` at capacity.
+
 ## Limits
 
 | Budget | Default | Hard cap |
 | --- | ---: | ---: |
 | Task / instruction | 16,000 chars | 16,000 |
 | Request ID | 200 chars | 200 |
-| Session read events | 40 | 200 |
-| Session read characters | 12,000 | 64,000 |
-| Wait events / characters | 10 / 6,000 | 40 / 64,000 |
+| Transport read events | 20 | 200 |
+| Transport read characters | 6,000 | 64,000 |
+| Wait events / characters | 20 / 6,000 | 200 / 64,000 |
+| MCP session idle TTL | 15 minutes | 24 hours |
 | Models per provider in compact discovery | 40 | 40 |
 | ACP auth methods in compact discovery | 3 | 3 |
 | T3 project list | 50 | 100 |

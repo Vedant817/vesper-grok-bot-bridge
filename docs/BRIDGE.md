@@ -181,6 +181,16 @@ The MCP server, CLI adapters and local test clients are verified separately from
 
 Activity events are evidence, not approval. A `completed` tool call means the CLI reported it finished; it does not prove the command succeeded or that the work is correct. Treat `args`/`result` as private repository data: they are bounded and secret-redacted, but they are not content-classified, so do not forward them to another party.
 
+### Transport profile
+
+The bridge advertises `contract: "grok-agent-bridge/1"` for compatibility and an additive `profile: "grok-agent-bridge/2"` for the current transport behavior:
+
+- `agent_read` and `agent_wait` default to a compact session view. `detail: "full"` returns local snapshot fields such as the task, worktree, fingerprint and evidence.
+- Summary views omit tool `args`/`result`; use `detail: "full"` when those bounded summaries are required. `agent_timeline` is always compact.
+- WAN defaults are 20 events and 6,000 characters per page, with explicit `maxEvents`/`maxChars` for larger reads.
+- The HTTP `/mcp` session table has a configurable idle TTL (`MCP_SESSION_IDLE_MS`, default 15 minutes), an authenticated `/healthz` counter endpoint, and `429` + `Retry-After` when the session cap is full.
+- These are MCP-compatible tool/transport changes. The bridge does not implement SSE resumption, an outbound relay or a cross-process session host yet; those remain migration work.
+
 ### Host-neutral connection
 
 Any MCP host can use the same bridge: Grok Bot, Claude Code, Codex, Cursor, OpenBot, Muse or a local script. Host-specific features stay on the host; the bridge does not require a particular card, routine, memory or file API. A host should:

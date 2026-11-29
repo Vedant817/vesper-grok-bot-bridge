@@ -1,5 +1,15 @@
 # Verification and remaining acceptance gates
 
+## Transport hardening checkpoint: 2026-11-29
+
+- `npm run lint` and `npm run build` passed. `npm run arch:check` passed with **63 source files, 215 relative edges, 12 modules, 0 cycles**.
+- MCP HTTP sessions now have a configurable idle TTL/reaper, authenticated `/healthz` counters and `429` + `Retry-After` admission. `tests/mcp.test.ts` covers over-capacity rejection, authentication and a 1-second idle reaper.
+- `agent_read` and `agent_wait` default to compact transport views; `detail: "full"` preserves local snapshot fields. Summary reads omit tool arguments/results. `agent_capabilities` advertises the additive `grok-agent-bridge/2` profile.
+- Real fixture read payload: full **1,687 bytes** vs compact **776 bytes**, a **54% reduction**. The synthetic large-tool-event test also asserts at least 40% reduction.
+- Benchmark follow-up (same host/build): baseline **1,472 req/s at 10.5ms p95** (was 1,303/11.7), latency/bandwidth within tolerance, 1% loss p99 still ~6.0s and 5% loss p95 still ~10s. The packet-loss tail is transport/client recovery, not a Node event-loop change. Details are in [benchmarks/REPORT.md](benchmarks/REPORT.md).
+- Full serial suite: **398 passed, 1 skipped, 1 failed**; the only failure is the known `managed-install.test.ts` Windows VBScript trampoline test. Excluding it: **376 passed, 1 skipped**.
+- Limits: no resumable SSE, outbound relay or cross-process session host was implemented in this slice. The 16-session cap remains; idle TTL and `Retry-After` are the bounded admission improvements. No live provider/TLS/ingress run.
+
 ## Session store extraction checkpoint: 2026-11-29
 
 - TDD red: `tests/session-store.test.ts` initially failed because `src/bridge/session-store.ts` did not exist. The test covers atomic save, owner release, restart recovery/pending clearing and malformed-session rejection.
