@@ -28,6 +28,9 @@ npm run bench:payload
 
 # Disposable provider conformance matrix (ACP v1/v2 + real CLI probes)
 npm run conformance:providers
+
+# Local MCP connection lab (Streamable HTTP, legacy SSE, auth, health)
+npm run connection:lab
 ```
 
 The harness writes per-scenario JSON and k6 summaries under `bench/results/<timestamp>/`. Those files are ignored by Git; copy the selected metrics into `docs/benchmarks/results/` for a reviewed report.
