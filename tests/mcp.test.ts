@@ -92,6 +92,49 @@ it('releases failed initialize requests before the session cap is exhausted', as
     const connection = await McpConnection.connect(host.url + '/mcp', token); await connection.close();
   } finally { await host.close(); }
 });
+it('exposes authenticated transport health and rejects over-capacity sessions with Retry-After', async () => {
+  const token = 'test-token-at-least-24-characters';
+  const host = await serveHttp({ repository: process.cwd(), redactor: new Redactor() }, token, 0, { maxSessions: 2 });
+  const initialize = async (id: number) => {
+    const response = await fetch(host.url + '/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'capacity-test', version: '1' } } }),
+    });
+    await response.text();
+    return response;
+  };
+  try {
+    expect((await fetch(host.url + '/healthz')).status).toBe(401);
+    const first = await initialize(1), second = await initialize(2);
+    expect(first.status).toBe(200); expect(second.status).toBe(200);
+    const third = await initialize(3);
+    expect(third.status).toBe(429); expect(third.headers.get('retry-after')).toBe('1');
+    const health = await (await fetch(host.url + '/healthz', { headers: { Authorization: `Bearer ${token}` } })).json() as any;
+    expect(health).toMatchObject({ ok: true, maxSessions: 2, sessions: 2 });
+    expect(health.counters.rejected).toBe(1);
+  } finally { await host.close(); }
+});
+it('reaps idle MCP sessions before applying the cap', async () => {
+  const token = 'test-token-at-least-24-characters';
+  const host = await serveHttp({ repository: process.cwd(), redactor: new Redactor() }, token, 0, { maxSessions: 1, idleMs: 1000 });
+  const initialize = async (id: number) => {
+    const response = await fetch(host.url + '/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'idle-test', version: '1' } } }),
+    });
+    await response.text();
+    return response;
+  };
+  try {
+    expect((await initialize(1)).status).toBe(200);
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    expect((await initialize(2)).status).toBe(200);
+    const health = await (await fetch(host.url + '/healthz', { headers: { Authorization: `Bearer ${token}` } })).json() as any;
+    expect(health.counters.expired).toBeGreaterThanOrEqual(1);
+  } finally { await host.close(); }
+});
 it('never exposes provider error text or malformed decision fragments through MCP', async () => {
   const secret = 'customer-sensitive-credential';
   const reasoner = new GrokReasoner('key', 'model', new Redactor([secret]), async () => Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: secret }] }] }));
