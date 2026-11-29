@@ -1,5 +1,7 @@
 # Architecture
 
+Current governance: [audit](architecture/AUDIT.md), [module registry](../MODULES.yaml), [portability guide](architecture/PORTABILITY.md), [domain context](../CONTEXT.md) and [ADRs](adr/). `SYSTEM_DESIGN.md` is a historical design record; this file and the registries own the current decisions.
+
 Owner configuration selects the source repository, external state directory, worker adapter, Grok model, verifier and finite limits. application.ts serializes runs, creates detached linked worktrees from committed HEAD, performs optional setup and constructs the supervisor. Worker/model output cannot change configuration.
 
 Supervisor.run enforces linked-worktree identity before starting a worker. Output is buffered into redacted records and cold storage. Permission events go to deterministic policy. Technical questions go to Grok with a goal, bounded context and optional exact choices; approval-shaped questions stop. A completed turn invokes the verifier, captures git/AST summaries and asks Grok to evaluate evidence. Acceptance requires both verifier and model approval. Failure steers the worker until a repetition guard, event/turn cap or deadline stops it. Cancel and close have bounded cleanup waits.
@@ -23,3 +25,14 @@ Host-visible payloads are budgeted. `agent_capabilities` returns a route/limit c
 - Pattern filtering cannot prove universal command safety or identify every secret. Unknown actions are refused.
 
 Production rollout still requires scoped credentials, OS isolation, real-provider acceptance, hosted CI evidence, retention rules and any desired cross-process/crash-recovery controls. Fixture success is not production proof.
+
+## Current boundaries
+
+- `core-contracts` and `runtime-evidence` are shared foundations; they do not import application layers.
+- `provider-adapters` implement the `Worker` contract and do not import the bridge, Connect, managed runtime or remote ingress.
+- `bridge-core` owns sessions, routing, evidence and host-visible bridge behavior.
+- `mcp-protocol` owns MCP transport/server construction; `host-payload` owns bounded host views.
+- `t3-integration` owns T3 threads and outward Connect; `remote-access` owns the inward remote listener. They remain separate.
+- `managed-runtime` owns installation, credentials, daemon lifecycle and the stdio proxy.
+- `cli-entrypoints` are executable edges; command behavior belongs in the owning module.
+- `npm run arch:check` enforces module coverage, zero relative-import cycles and the stable layer rules. Module dependency guidance is in [MODULES.yaml](../MODULES.yaml).

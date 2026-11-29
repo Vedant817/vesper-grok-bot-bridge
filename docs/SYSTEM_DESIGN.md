@@ -1,5 +1,7 @@
 # System design: Grok Bot coding-agent bridge
 
+> Historical design record. The inspected base revision is `3d121f7`; current architecture decisions live in [ARCHITECTURE.md](ARCHITECTURE.md), [architecture/AUDIT.md](architecture/AUDIT.md), [MODULES.yaml](../MODULES.yaml) and [ADRs](adr/). This document remains useful for its C4/Mermaid diagrams and product explanation, not as the current source of truth.
+
 Repository-grounded diagram pack for community posts and interviews. Inspected 23 October 2026 at base commit `3d121f7`, including the current working tree. Existing local changes in `src/index.ts`, `src/rpc.ts` and `src/bridge/service.ts` were left untouched.
 
 ## The 30-second explanation
