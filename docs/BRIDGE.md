@@ -163,6 +163,18 @@ The MCP server, CLI adapters and local test clients are verified separately from
 
 `awaiting_review` means the coding agent ended a turn. It does not mean the task succeeded. The supervisor must inspect the result against the original goal, run verification, and either send a corrective follow-up or finish using the returned passing evidence ID. There is no unconditional automatic acceptance of worker claims.
 
+### Host-neutral connection
+
+Any MCP host can use the same bridge: Grok Bot, Claude Code, Codex, Cursor, OpenBot, Muse or a local script. Host-specific features stay on the host; the bridge does not require a particular card, routine, memory or file API. A host should:
+
+1. Call `agent_capabilities` and select `bridge` or `t3` explicitly.
+2. Call `agent_discover` compact by default; request `detail: "full"` only when ACP authentication metadata is needed.
+3. Use bounded `agent_read`/`agent_wait` pages and pass `nextCursor` back as `cursor`.
+4. Render questions and approvals in whatever native surface it has. A host without cards must use explicit text choices; it must not auto-approve.
+5. Keep credentials and OAuth approval on the owner's host. A cloud agent cannot reach a host-only loopback bridge without an owner-controlled HTTPS ingress.
+
+A host that only supports stdio can use `grok-agent-bridge connect` instead of the remote HTTPS endpoint. The tool contract and limits are the same.
+
 ## Existing sessions and other providers
 
 Add existing sessions explicitly to owner config:
