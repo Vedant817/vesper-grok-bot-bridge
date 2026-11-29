@@ -24,6 +24,8 @@ it.each(['/mcp', '/sse'])('exposes the actual bridge workflow over %s without an
     const capabilities = await client.call<any>('agent_capabilities', {});
     expect(capabilities.routes.t3).toMatchObject({ available: false, tools: [] });
     expect(capabilities.routes.bridge.tools).toContain('agent_dispatch');
+    expect(capabilities.routes.bridge.tools).toContain('agent_timeline');
+    expect(capabilities.events).toContain('tool_call');
     const compact = await client.call<any>('agent_discover', { detail: 'compact' });
     expect(compact.find((p: any) => p.id === 'codex')?.models).toEqual(['fixture']);
     const input = { provider: 'codex', model: 'fixture', directory: repository, task: 'Inspect fixture', requestId: 'stable-request' };
@@ -35,6 +37,11 @@ it.each(['/mcp', '/sse'])('exposes the actual bridge workflow over %s without an
       throw new Error(`Session did not reach ${status}`);
     };
     const pending = await waitFor('awaiting_input'); expect(pending.pending[0].type).toBe('permission');
+    const timeline = await client.call<any>('agent_timeline', { sessionId: session.id });
+    expect(timeline.events.map((item: any) => item.event.type)).toEqual(['tool_call', 'plan', 'usage', 'commands', 'mode', 'notice']);
+    expect(timeline.events[0].event).toMatchObject({ id: 'call-1', name: 'Delete files', kind: 'delete', status: 'pending' });
+    const toolOnly = await client.call<any>('agent_read', { sessionId: session.id, types: ['tool_call'] });
+    expect(toolOnly.events.map((item: any) => item.event.type)).toEqual(['tool_call']);
     const dispatched = await client.call<any>('agent_dispatch', { taskKey: 'fixture-task', requestId: 'bind-existing', provider: 'codex', model: 'fixture', directory: repository, instruction: 'Continue after approval', sessionId: session.id });
     expect(dispatched.instructionSubmitted).toBe(false); expect(dispatched.session.id).toBe(session.id);
     const observed = await client.call<any[]>('agent_monitor', {}); expect(observed.find(s => s.id === session.id)?.pending).toHaveLength(1);

@@ -35,6 +35,8 @@ export function jsonBytes(value: unknown): number {
 export interface ReadBudget {
   maxEvents: number;
   maxChars: number;
+  /** Optional event-type filter, for example tool_call, plan and usage. */
+  types?: readonly string[];
 }
 
 export interface BoundedEvents {
@@ -49,9 +51,15 @@ export interface BoundedEvents {
 function clipEvent(event: BridgeEvent, maxChars: number): BridgeEvent {
   const copy = { ...event, event: { ...event.event } } as BridgeEvent;
   const text = copy.event as Record<string, unknown>;
+  const fieldChars = Math.max(64, Math.floor(maxChars / 4));
   for (const key of ['text', 'summary', 'question', 'error']) {
     if (typeof text[key] === 'string' && text[key].length > maxChars) {
       text[key] = `${(text[key] as string).slice(0, Math.max(0, maxChars - 1))}…`;
+    }
+  }
+  for (const key of ['args', 'result', 'description', 'title']) {
+    if (typeof text[key] === 'string' && text[key].length > fieldChars) {
+      text[key] = `${(text[key] as string).slice(0, Math.max(0, fieldChars - 1))}…`;
     }
   }
   if (jsonBytes(copy) > maxChars) {
@@ -71,7 +79,7 @@ function clipEvent(event: BridgeEvent, maxChars: number): BridgeEvent {
 export function boundEvents(events: readonly BridgeEvent[], cursor: number, budget: ReadBudget): BoundedEvents {
   const maxEvents = Math.max(1, Math.min(budget.maxEvents, 200));
   const maxChars = Math.max(1000, Math.min(budget.maxChars, 64000));
-  const after = events.filter(event => event.cursor > cursor);
+  const after = events.filter(event => event.cursor > cursor && (!budget.types?.length || budget.types.includes(event.event.type)));
   const selected: BridgeEvent[] = [];
   let bytes = 2;
   let clippedEvents = 0;
@@ -105,13 +113,14 @@ export interface CapabilityManifest {
   contract: string;
   routes: Record<string, { available: boolean; tools: string[]; limits?: Record<string, number>; reason?: string }>;
   status: string[];
+  events: string[];
 }
 
 /** A host-neutral route/limit card. It deliberately excludes tool schemas and provider catalogs. */
 export function capabilityManifest(options: { t3: boolean; router: boolean }): CapabilityManifest {
   const bridgeTools = [
     'agent_capabilities', 'agent_discover', 'agent_sessions', 'agent_start', 'agent_monitor', 'agent_wait',
-    'agent_read', 'agent_respond', 'agent_followup', 'agent_verify', 'agent_finish', 'agent_cancel',
+    'agent_read', 'agent_timeline', 'agent_respond', 'agent_followup', 'agent_verify', 'agent_finish', 'agent_cancel',
     'agent_resume', 'agent_attach', ...(options.router ? ['agent_dispatch'] : []),
   ];
   return {
@@ -150,6 +159,7 @@ export function capabilityManifest(options: { t3: boolean; router: boolean }): C
       'T3_PROVIDER_NOT_FOUND', 'T3_PROVIDER_UNAVAILABLE', 'T3_MODEL_NOT_FOUND',
       'T3_PROJECT_LIST_UNAVAILABLE', 'T3_PROVIDER_CATALOG_UNAVAILABLE', 'T3_SPAWN_UNAVAILABLE',
     ],
+    events: ['output', 'question', 'permission', 'tool_call', 'plan', 'usage', 'notice', 'commands', 'mode', 'completed', 'failed'],
   };
 }
 

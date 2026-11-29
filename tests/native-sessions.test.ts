@@ -51,12 +51,14 @@ describe('portable native sessions', () => {
       await worker.start(process.cwd(), 'task');
       wire.emit({ method: 'item/started', params: { threadId: 't', turnId: 'turn', item: { id: 'edit', type: 'fileChange', changes: [{ path: 'bridge-test-new.txt', kind: { type: 'add' }, diff: '+test' }] } } });
       wire.emit({ id: 4, method: 'item/fileChange/requestApproval', params: { threadId: 't', turnId: 'turn', itemId: 'edit' } });
+      expect(await worker.next(signal())).toMatchObject({ type: 'tool_call', id: 'edit', kind: 'edit', status: 'in_progress', locations: [{ path: 'bridge-test-new.txt' }] });
       expect(await worker.next(signal())).toMatchObject({ type: 'permission', request: { cwd: process.cwd(), description: expect.stringContaining('+test') } });
       await worker.respond('4', { allow: false });
       wire.emit({ id: 5, method: 'item/fileChange/requestApproval', params: { threadId: 't', turnId: 'turn', itemId: 'unknown' } });
       const unknown = await worker.next(signal()); expect(unknown.type === 'permission' && unknown.request.cwd).toBeUndefined();
       wire.emit({ method: 'item/started', params: { threadId: 't', turnId: 'turn', item: { id: 'outside', type: 'fileChange', changes: [{ path: '../outside.txt', kind: { type: 'add' }, diff: '+test' }] } } });
       wire.emit({ id: 6, method: 'item/fileChange/requestApproval', params: { threadId: 't', turnId: 'turn', itemId: 'outside' } });
+      expect(await worker.next(signal())).toMatchObject({ type: 'tool_call', id: 'outside', locations: [{ path: '../outside.txt' }] });
       const outside = await worker.next(signal()); expect(outside.type === 'permission' && outside.request.cwd).toBeUndefined();
     } finally { await worker.close(); }
   });

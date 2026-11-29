@@ -3,6 +3,10 @@ import type { RpcMessage, Wire } from '../rpc.js';
 import type { WorkerEvent } from '../contracts.js';
 import { scopedPath } from './scoped-path.js';
 import { Redactor } from '../safety.js';
+import { clip } from '../payload.js';
+
+const toolStatus = (value: unknown) => ['pending', 'in_progress', 'completed', 'failed', 'cancelled'].includes(String(value)) ? String(value) as 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled' : 'in_progress';
+const summary = (value: unknown, max: number) => value === undefined ? undefined : clip(typeof value === 'string' ? value : JSON.stringify(value), max);
 
 /** ACP v1: session/prompt is the turn; session/turn is not a standard method. */
 export class AcpWorker extends RpcWorker {
@@ -10,6 +14,7 @@ export class AcpWorker extends RpcWorker {
   private active = false;
   private cancelling = false;
   private cancelTimer?: NodeJS.Timeout;
+  private toolNames = new Map<string, string>();
   constructor(connect: (cwd: string) => Promise<Wire>, private readonly options: { model?: string; resumeId?: string; authMethodId?: string } = {}) {
     super(connect);
     this.lifetime.signal.addEventListener('abort', () => clearTimeout(this.cancelTimer), { once: true });
@@ -71,7 +76,54 @@ export class AcpWorker extends RpcWorker {
   }
   protected notification(message: RpcMessage): void {
     const p = message.params as any;
-    if (message.method === 'session/update' && p?.sessionId === this.session && p.update?.content?.type === 'text') this.queue.push({ type: 'output', text: p.update.content.text });
+    if (message.method !== 'session/update' || p?.sessionId !== this.session) return;
+    const update = p.update;
+    if (!update) return;
+    switch (update.sessionUpdate) {
+      case 'agent_message_chunk':
+        if (update.content?.type === 'text' && typeof update.content.text === 'string') this.queue.push({ type: 'output', text: update.content.text });
+        return;
+      case 'tool_call':
+      case 'tool_call_update': {
+        const id = typeof update.toolCallId === 'string' ? update.toolCallId : typeof update.toolCall?.id === 'string' ? update.toolCall.id : '';
+        if (!id) return;
+        const observed = typeof update.title === 'string' ? update.title : typeof update.toolCall?.title === 'string' ? update.toolCall.title : typeof update.toolName === 'string' ? update.toolName : undefined;
+        if (observed) { if (this.toolNames.size >= 200) this.toolNames.delete(this.toolNames.keys().next().value!); this.toolNames.set(id, observed.slice(0, 200)); }
+        const name = observed ?? this.toolNames.get(id) ?? 'tool';
+        const kind = update.kind ?? update.toolCall?.kind;
+        const args = summary(update.rawInput ?? update.toolCall?.rawInput, 2000);
+        const result = summary(update.rawOutput ?? update.toolCall?.rawOutput ?? update.content, 4000);
+        const locations = Array.isArray(update.locations) ? update.locations.slice(0, 50).filter((location: any) => typeof location?.path === 'string').map((location: any) => ({ path: location.path, ...(Number.isFinite(location.line) ? { line: location.line } : {}) })) : undefined;
+        this.queue.push({ type: 'tool_call', id, name: String(name).slice(0, 200), ...(typeof kind === 'string' ? { kind: kind.slice(0, 80) } : {}), status: toolStatus(update.status), ...(args ? { args } : {}), ...(result ? { result } : {}), ...(locations?.length ? { locations } : {}) });
+        return;
+      }
+      case 'plan': {
+        const entries = Array.isArray(update.entries) ? update.entries.slice(0, 50).map((entry: any) => ({ content: String(entry?.content ?? '').slice(0, 1000), ...(typeof entry?.status === 'string' ? { status: entry.status.slice(0, 40) } : {}), ...(typeof entry?.priority === 'string' ? { priority: entry.priority.slice(0, 40) } : {}) })).filter((entry: any) => entry.content) : [];
+        if (entries.length) this.queue.push({ type: 'plan', entries });
+        return;
+      }
+      case 'usage_update': {
+        const event: any = { type: 'usage' };
+        if (Number.isFinite(update.used)) event.contextUsed = update.used;
+        if (Number.isFinite(update.size)) event.contextSize = update.size;
+        if (update.cost && Number.isFinite(update.cost.amount) && typeof update.cost.currency === 'string') event.cost = { amount: update.cost.amount, currency: update.cost.currency };
+        if (event.contextUsed !== undefined || event.contextSize !== undefined || event.cost) this.queue.push(event);
+        return;
+      }
+      case 'notice':
+        if (typeof update.title === 'string') this.queue.push({ type: 'notice', severity: ['info', 'warning', 'error'].includes(update.severity) ? update.severity : 'info', title: update.title.slice(0, 200), ...(typeof update.description === 'string' ? { description: update.description.slice(0, 1000) } : {}) });
+        return;
+      case 'available_commands_update': {
+        const commands = Array.isArray(update.availableCommands) ? update.availableCommands.slice(0, 100).filter((command: any) => typeof command?.name === 'string').map((command: any) => ({ name: command.name.slice(0, 100), ...(typeof command.description === 'string' ? { description: command.description.slice(0, 240) } : {}) })) : [];
+        if (commands.length) this.queue.push({ type: 'commands', commands });
+        return;
+      }
+      case 'current_mode_update':
+        if (typeof update.currentModeId === 'string') this.queue.push({ type: 'mode', currentModeId: update.currentModeId.slice(0, 100) });
+        return;
+      default:
+        return;
+    }
   }
   async respond(id: string, response: { allow: boolean; answer?: string }): Promise<void> {
     const message = this.take(id, () => {

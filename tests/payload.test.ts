@@ -26,6 +26,17 @@ describe('host payload budgets', () => {
     expect(next.hasMore).toBe(false);
   });
 
+  it('filters event types without rewinding the cursor', () => {
+    const events: BridgeEvent[] = [
+      { cursor: 1, event: { type: 'output', text: 'hello' } },
+      { cursor: 2, event: { type: 'tool_call', id: 'c1', name: 'Read', status: 'completed' } },
+      { cursor: 3, event: { type: 'usage', inputTokens: 10 } },
+    ];
+    const page = boundEvents(events, 0, { maxEvents: 10, maxChars: 4000, types: ['tool_call', 'usage'] });
+    expect(page.events.map(event => event.cursor)).toEqual([2, 3]);
+    expect(page.events.map(event => event.event.type)).toEqual(['tool_call', 'usage']);
+  });
+
   it('clips one oversized event so the cursor can advance', () => {
     const page = boundEvents([event(7, 'x'.repeat(5000))], 0, { maxEvents: 1, maxChars: 1000 });
     expect(page.events).toHaveLength(1);
@@ -45,12 +56,23 @@ describe('host payload budgets', () => {
     expect(page.clippedEvents).toBe(1);
   });
 
+  it('clips tool arguments without losing the event type', () => {
+    const call: BridgeEvent = { cursor: 10, event: { type: 'tool_call', id: 'call-10', name: 'Read', status: 'completed', args: 'x'.repeat(4000), result: 'y'.repeat(4000) } };
+    const page = boundEvents([call], 0, { maxEvents: 1, maxChars: 1000 });
+    expect(page.events).toHaveLength(1);
+    expect(page.events[0].event).toMatchObject({ type: 'tool_call', id: 'call-10', name: 'Read', status: 'completed' });
+    expect(page.bytes).toBeLessThanOrEqual(1000);
+    expect(page.clippedEvents).toBe(1);
+  });
+
   it('caps the capability manifest and reports the T3 route explicitly', () => {
     const compact = capabilityManifest({ t3: false, router: true });
     expect(compact.contract).toBe('grok-agent-bridge/1');
     expect(compact.routes.bridge.limits?.readChars).toBe(PAYLOAD_LIMITS.readChars);
     expect(compact.routes.t3).toMatchObject({ available: false, tools: [] });
     expect(compact.routes.bridge.tools).toContain('agent_dispatch');
+    expect(compact.events).toContain('tool_call');
+    expect(compact.events).toContain('usage');
     expect(Buffer.byteLength(JSON.stringify(compact))).toBeLessThanOrEqual(PAYLOAD_LIMITS.capabilitiesChars);
     expect(capabilityManifest({ t3: true, router: false }).routes.t3.tools).toEqual(['agent_t3_projects', 'agent_t3_spawn']);
   });

@@ -8,10 +8,55 @@ export class PendingRequestResolvedError extends Error {
     this.name = 'PendingRequestResolvedError';
   }
 }
+export type ToolCallStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled';
+export interface ToolCallEvent {
+  type: 'tool_call';
+  id: string;
+  name: string;
+  kind?: string;
+  status: ToolCallStatus;
+  /** Bounded, redacted summary; never a raw round-trip payload. */
+  args?: string;
+  /** Bounded, redacted summary; never a raw round-trip payload. */
+  result?: string;
+  locations?: { path: string; line?: number }[];
+}
+export interface PlanEvent {
+  type: 'plan';
+  entries: { content: string; status?: string; priority?: string }[];
+}
+export interface UsageEvent {
+  type: 'usage';
+  contextUsed?: number;
+  contextSize?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cost?: { amount: number; currency: string };
+}
+export interface NoticeEvent {
+  type: 'notice';
+  severity: 'info' | 'warning' | 'error';
+  title: string;
+  description?: string;
+}
+export interface CommandsEvent {
+  type: 'commands';
+  commands: { name: string; description?: string }[];
+}
+export interface ModeEvent {
+  type: 'mode';
+  currentModeId: string;
+}
 export type WorkerEvent =
   | { type: 'output'; text: string }
   | { type: 'question'; id: string; question: string; options?: string[]; allowCustomAnswer?: boolean }
   | { type: 'permission'; id: string; request: Permission }
+  | ToolCallEvent
+  | PlanEvent
+  | UsageEvent
+  | NoticeEvent
+  | CommandsEvent
+  | ModeEvent
   | { type: 'pendingResolved'; id: string }
   | { type: 'completed'; summary: string }
   | { type: 'failed'; error: string };

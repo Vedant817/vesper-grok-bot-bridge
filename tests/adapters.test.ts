@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { resolve } from 'node:path';
 import { AcpWorker } from '../src/adapters/acp.js';
 import { CodexWorker } from '../src/adapters/codex.js';
+import { ClaudeWorker } from '../src/adapters/claude.js';
 import { T3Worker } from '../src/adapters/t3.js';
 import { Rpc, AsyncQueue, StdioWire, childEnvironment, type Wire, type RpcMessage } from '../src/rpc.js';
 import { GrokReasoner } from '../src/grok.js';
@@ -43,16 +44,35 @@ describe('ACP', () => {
     try { await worker.start(process.cwd(), 'task'); expect(await worker.next(deadline())).toMatchObject({ type: 'failed', error: expect.stringContaining('Invalid ACP') }); }
     finally { await worker.close(); }
   });
-  it('drives a real child process through initialize, permission denial and end_turn', async () => {
+  it('drives a real child process through initialize, timeline events, permission denial and end_turn', async () => {
     const worker = new AcpWorker(async cwd => new StdioWire(process.execPath, [resolve('tests/fixtures/acp-agent.mjs')], cwd));
     try {
       await worker.start(process.cwd(), 'Inspect code');
-      const event = await worker.next(deadline()); expect(event.type).toBe('permission');
-      if (event.type !== 'permission') throw new Error('permission missing');
-      await worker.respond(event.id, { allow: false });
+      const seen: Awaited<ReturnType<AcpWorker['next']>>[] = [];
+      let permission: Extract<Awaited<ReturnType<AcpWorker['next']>>, { type: 'permission' }> | undefined;
+      for (let i = 0; i < 10 && !permission; i++) {
+        const event = await worker.next(deadline()); seen.push(event);
+        if (event.type === 'permission') permission = event;
+      }
+      expect(seen.map(event => event.type)).toEqual(['tool_call', 'plan', 'usage', 'commands', 'mode', 'notice', 'permission']);
+      expect(seen[0]).toMatchObject({ type: 'tool_call', id: 'call-1', name: 'Delete files', kind: 'delete', status: 'pending', locations: [{ path: 'notes.txt', line: 3 }] });
+      expect(seen[1]).toMatchObject({ type: 'plan', entries: [{ content: 'Inspect repository', status: 'completed' }, { content: 'Remove obsolete notes', status: 'pending' }] });
+      expect(seen[2]).toMatchObject({ type: 'usage', contextUsed: 1200, contextSize: 200000, cost: { amount: 0.002, currency: 'USD' } });
+      if (!permission) throw new Error('permission missing');
+      await worker.respond(permission.id, { allow: false });
       expect((await worker.next(deadline())).type).toBe('output'); expect((await worker.next(deadline())).type).toBe('completed');
-      await expect(worker.respond(event.id, { allow: true })).rejects.toThrow('already answered');
+      await expect(worker.respond(permission.id, { allow: true })).rejects.toThrow('already answered');
     } finally { await worker.cancel(); await worker.close(); }
+  });
+  it('normalizes tool_call_update output and ignores foreign sessions', async () => {
+    const wire = new TestWire(m => m.method === 'initialize' ? { protocolVersion: 1 } : m.method === 'session/new' ? { sessionId: 's' } : undefined);
+    const worker = new AcpWorker(async () => wire);
+    try {
+      await worker.start(process.cwd(), 'task');
+      wire.emit({ method: 'session/update', params: { sessionId: 'other', update: { sessionUpdate: 'tool_call', toolCallId: 'drop', title: 'ignored' } } });
+      wire.emit({ method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'tool_call_update', toolCallId: 'call-2', status: 'completed', rawOutput: { ok: true } } } });
+      expect(await worker.next(deadline())).toMatchObject({ type: 'tool_call', id: 'call-2', name: 'tool', status: 'completed', result: '{"ok":true}' });
+    } finally { await worker.close(); }
   });
   it('declines elicitation exactly once and rejects unknown methods', async () => {
     const wire = new TestWire(m => m.method === 'initialize' ? { protocolVersion: 1 } : m.method === 'session/new' ? { sessionId: 's' } : undefined);
@@ -67,6 +87,23 @@ describe('ACP', () => {
   });
 });
 describe('Codex app-server', () => {
+  it('normalizes command, file-change, MCP and plan items', async () => {
+    const wire = new TestWire(m => ({ initialize: {}, 'thread/start': { thread: { id: 't' } }, 'turn/start': { turn: { id: 'turn' } } })[m.method!]);
+    const worker = new CodexWorker(async () => wire);
+    try {
+      await worker.start(process.cwd(), 'task');
+      wire.emit({ method: 'item/started', params: { threadId: 't', turnId: 'turn', item: { id: 'c1', type: 'commandExecution', command: 'npm test', status: 'inProgress' } } });
+      expect(await worker.next(deadline())).toMatchObject({ type: 'tool_call', id: 'c1', name: 'command', kind: 'command', status: 'in_progress', args: 'npm test' });
+      wire.emit({ method: 'item/completed', params: { threadId: 't', turnId: 'turn', item: { id: 'c1', type: 'commandExecution', command: 'npm test', exitCode: 0, aggregatedOutput: 'ok' } } });
+      expect(await worker.next(deadline())).toMatchObject({ type: 'tool_call', id: 'c1', status: 'completed', result: 'ok' });
+      wire.emit({ method: 'item/started', params: { threadId: 't', turnId: 'turn', item: { id: 'f1', type: 'fileChange', changes: [{ path: 'src/a.ts' }, { path: 'src/b.ts' }] } } });
+      expect(await worker.next(deadline())).toMatchObject({ type: 'tool_call', id: 'f1', kind: 'edit', status: 'in_progress', locations: [{ path: 'src/a.ts' }, { path: 'src/b.ts' }] });
+      wire.emit({ method: 'item/completed', params: { threadId: 't', turnId: 'turn', item: { id: 'm1', type: 'mcpToolCall', toolName: 'search', arguments: { q: 'x' }, result: { hits: 1 }, status: 'completed' } } });
+      expect(await worker.next(deadline())).toMatchObject({ type: 'tool_call', id: 'm1', name: 'search', kind: 'mcp', status: 'completed', args: '{"q":"x"}', result: '{"hits":1}' });
+      wire.emit({ method: 'turn/plan/updated', params: { threadId: 't', turnId: 'turn', plan: [{ step: 'one', status: 'completed' }, { step: 'two' }] } });
+      expect(await worker.next(deadline())).toMatchObject({ type: 'plan', entries: [{ content: 'one', status: 'completed' }, { content: 'two' }] });
+    } finally { await worker.close(); }
+  });
   it('uses native framing, scopes events, answers questions and declines approvals', async () => {
     const wire = new TestWire(m => ({ initialize: {}, 'thread/start': { thread: { id: 't' } }, 'turn/start': { turn: { id: 'turn' } }, 'turn/interrupt': {} })[m.method!]);
     const worker = new CodexWorker(async () => wire);
@@ -83,6 +120,33 @@ describe('Codex app-server', () => {
       wire.emit({ method: 'turn/completed', params: { threadId: 't', turn: { id: 'stale', status: 'completed' } } });
       wire.emit({ method: 'turn/completed', params: { threadId: 't', turn: { id: 'turn', status: 'completed' } } });
       expect((await worker.next(deadline())).type).toBe('completed');
+    } finally { await worker.close(); }
+  });
+});
+describe('Claude stream-json', () => {
+  it('forwards tool_use, tool_result and usage before completion', async () => {
+    const frames: any[] = [];
+    const wire: Wire = {
+      send(m: RpcMessage) {
+        frames.push(m);
+        if ((m as any).type === 'control_request') queueMicrotask(() => this.onMessage?.({ type: 'control_response', response: { subtype: 'success', request_id: (m as any).request_id } } as any));
+      },
+      emit(m: RpcMessage) { this.onMessage?.(m); },
+      close() {},
+    } as Wire;
+    const worker = new ClaudeWorker(async () => wire);
+    try {
+      await worker.start(process.cwd(), 'task');
+      wire.onMessage?.({ type: 'system', subtype: 'init', session_id: 's', cwd: process.cwd() } as any);
+      wire.onMessage?.({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a.ts' } }, { type: 'text', text: 'reading' }] } } as any);
+      expect(await worker.next(deadline())).toMatchObject({ type: 'tool_call', id: 'tu1', name: 'Read', status: 'in_progress', args: '{"file_path":"a.ts"}' });
+      expect(await worker.next(deadline())).toMatchObject({ type: 'output', text: 'reading' });
+      wire.onMessage?.({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'file text' }] } } as any);
+      expect(await worker.next(deadline())).toMatchObject({ type: 'tool_call', id: 'tu1', name: 'Read', status: 'completed', result: 'file text' });
+      wire.onMessage?.({ type: 'result', subtype: 'success', result: 'done', usage: { input_tokens: 10, output_tokens: 5 }, total_cost_usd: 0.01 } as any);
+      expect(await worker.next(deadline())).toMatchObject({ type: 'usage', inputTokens: 10, outputTokens: 5, cost: { amount: 0.01, currency: 'USD' } });
+      expect(await worker.next(deadline())).toMatchObject({ type: 'completed', summary: 'done' });
+      expect(frames.find(frame => frame.type === 'user')).toMatchObject({ message: { role: 'user', content: 'task' } });
     } finally { await worker.close(); }
   });
 });

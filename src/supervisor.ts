@@ -55,7 +55,7 @@ export class Supervisor {
           if (seen.get(key)! > 2) return { state: 'stopped', reason: 'Repeated question loop', turns };
           const answer = await race(() => this.reasoner.answer(this.redactor.redact(event.question), goal + '\n' + this.memory.context(), event.options?.map(o => this.redactor.redact(o)), signal));
           await respond(event.id, { allow: false, answer: this.redactor.redact(answer) });
-        } else {
+        } else if (event.type === 'completed') {
           turns++;
           const tail = stream.end(); if (tail) await this.memory.append({ type: 'output', text: tail });
           const proof = await race(() => this.verify(config.cwd, signal));

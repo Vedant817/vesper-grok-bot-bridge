@@ -12,7 +12,7 @@ runTaskGraph validates dependencies before side effects, executes sequentially a
 
 HTTP sessions preserve request cancellation controllers. Every HTTP request authenticates and passes host/origin checks. Fixed error payloads avoid leaking provider-generated fragments. Stdio emits protocol frames only on stdout.
 
-Host-visible payloads are budgeted. `agent_capabilities` returns a route/limit card, `agent_discover` is compact unless full ACP metadata is requested, `agent_sessions` returns summaries, and `agent_read`/`agent_wait` return cursor-correct pages with `hasMore`, `nextCursor`, `payloadBytes` and `clippedEvents`. The optional native T3 spawn route prepares a durable receipt before `t3_thread_launch`; because T3 has no launch idempotency key, an unconfirmed receipt is never replayed.
+Host-visible payloads are budgeted. `agent_capabilities` returns a route/limit card, `agent_discover` is compact unless full ACP metadata is requested, `agent_sessions` returns summaries, and `agent_read`/`agent_timeline`/`agent_wait` return cursor-correct pages with `hasMore`, `nextCursor`, `payloadBytes` and `clippedEvents`. `agent_timeline` carries normalized tool calls, plans, usage, notices, commands and mode changes from ACP, Codex app-server and Claude stream-json. The optional native T3 spawn route prepares a durable receipt before `t3_thread_launch`; because T3 has no launch idempotency key, an unconfirmed receipt is never replayed.
 
 ## Trust boundaries
 

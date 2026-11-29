@@ -41,6 +41,17 @@ The T3 template uses T3's own MCP server directly. The bridge's `t3` route is a 
 | `T3_SPAWN_REJECTED` | The receipt is known rejected; no valid spawn exists. | Inspect T3, then use a new `requestId`. |
 | `T3_SPAWN_RECEIPT_CAPACITY` | The local receipt store is full of uncertain launches. | Reconcile the T3 threads and clear stale receipts deliberately; do not delete them blindly. |
 
+## Activity timeline
+
+`agent_timeline` returns normalized CLI activity after a cursor:
+
+- `tool_call` — tool/command ID, name, kind, status, bounded redacted args/result and affected paths. The same ID is reported again when the call finishes.
+- `plan` — plan entries and status.
+- `usage` — context/token usage and cost when the provider supplies it.
+- `notice`, `commands`, `mode` — native warnings, slash commands and mode changes.
+
+Unfiltered `agent_read` returns every event type, including text and approvals. `agent_timeline` defaults to the activity types; both accept a `types` filter. A tool call reported as completed is the CLI's claim, not independent verification.
+
 ## Read pages
 
 `agent_read` and `agent_wait` return:

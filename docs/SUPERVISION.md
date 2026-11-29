@@ -62,7 +62,7 @@ Dispatch receipts persist before native mutations. Concurrent requests serialize
 The caller repeatedly:
 
 1. Calls `agent_wait` with the returned session ID and cursor, waiting at most 30 seconds per call. MCP cancellation stops this wait, not the coding task.
-2. Uses `agent_read` for activity and `agent_monitor` for actionable state. Stale activity produces a warning, not a fabricated failure. Legacy sessions with no activity timestamp remain unknown.
+2. Uses `agent_read` for text and approvals, `agent_timeline` for tool calls/plans/usage, and `agent_monitor` for actionable state. Stale activity produces a warning, not a fabricated failure. Legacy sessions with no activity timestamp remain unknown.
 3. Answers technical questions and scoped permissions only within the user's delegated authority. Credentials, MFA, CAPTCHA, login approval, and payment confirmation require the native human handoff. Provider-withdrawn requests disappear from pending state.
 4. Reviews each completed turn against the original requirements. Runs `agent_verify`; sends a concrete correction through a fresh dispatch request if needed. Never interprets worker completion as accepted work.
 5. Calls `agent_finish` only with passing, unchanged verification evidence. Reports retained worktree, exact model, result and limitations. No automatic merge or push occurs.

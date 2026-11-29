@@ -925,6 +925,17 @@ export class BridgeService {
     const safe = this.clean(event);
     if (safe.type === "output") safe.text = safe.text.slice(0, 16000);
     if (safe.type === "completed") safe.summary = safe.summary.slice(0, 16000);
+    if (safe.type === "tool_call") {
+      safe.name = safe.name.slice(0, 200);
+      safe.kind = safe.kind?.slice(0, 80);
+      safe.args = safe.args?.slice(0, 2000);
+      safe.result = safe.result?.slice(0, 4000);
+      safe.locations = safe.locations?.slice(0, 50).map(location => ({ path: location.path.slice(0, 4096), ...(location.line !== undefined ? { line: location.line } : {}) }));
+    }
+    if (safe.type === "plan") safe.entries = safe.entries.slice(0, 50).map(entry => ({ ...entry, content: entry.content.slice(0, 1000), status: entry.status?.slice(0, 40), priority: entry.priority?.slice(0, 40) }));
+    if (safe.type === "notice") { safe.title = safe.title.slice(0, 200); safe.description = safe.description?.slice(0, 1000); }
+    if (safe.type === "commands") safe.commands = safe.commands.slice(0, 100).map(command => ({ name: command.name.slice(0, 100), description: command.description?.slice(0, 240) }));
+    if (safe.type === "mode") safe.currentModeId = safe.currentModeId.slice(0, 100);
     l.snapshot.events.push({
       cursor: ++l.snapshot.cursor,
       event: safe,

@@ -151,6 +151,7 @@ The MCP server, CLI adapters and local test clients are verified separately from
 | `agent_discover` | Find providers, model IDs, availability and owner-enrolled session imports. Compact by default; request full only for ACP metadata. An empty model list defers validation to the native agent; executable availability is not authentication proof. |
 | `agent_start` | Choose provider/model/directory/task and a stable requestId. Retries return the retained session; changed arguments with the same ID fail. |
 | `agent_sessions`, `agent_read` | Find compact session summaries and read redacted activity after a cursor. `agent_read` is bounded by `maxEvents`/`maxChars`; check `hasMore`, `nextCursor`, `payloadBytes` and `clippedEvents`. Pending requests are returned explicitly. |
+| `agent_timeline` | Read normalized CLI activity after a cursor (tool calls, plans, usage, notices, commands, mode changes). Use it to inspect what the worker did, not just its final claim. |
 | `agent_respond` | Answer a request by sessionId/requestId with answer or allow. Deterministically blocked operations cannot be approved. |
 | `agent_followup` | Continue a completed turn in the same native session with corrections. Repeated prompts and turn limits stop loops. |
 | `agent_verify` | Run the owner-selected command and collect current Git HEAD/diff evidence. |
@@ -163,13 +164,30 @@ The MCP server, CLI adapters and local test clients are verified separately from
 
 `awaiting_review` means the coding agent ended a turn. It does not mean the task succeeded. The supervisor must inspect the result against the original goal, run verification, and either send a corrective follow-up or finish using the returned passing evidence ID. There is no unconditional automatic acceptance of worker claims.
 
+### Normalized activity
+
+`agent_timeline` returns the provider-neutral activity that the native protocol exposes:
+
+| Event | Meaning |
+| --- | --- |
+| `tool_call` | One tool or command invocation. Starts as `pending`/`in_progress` and finishes as `completed`/`failed`/`cancelled` with the same `id`; merge by ID. `args` and `result` are bounded, redacted summaries, never raw round-trip payloads. |
+| `plan` | The agent's current plan entries and their status. |
+| `usage` | Context/token usage and, when supplied, cost. |
+| `notice` | A native warning or informational notice. |
+| `commands` | Slash commands advertised by the agent. |
+| `mode` | Current agent/mode change. |
+
+`agent_read` still returns all events, including text and pending questions/permissions. Both tools accept an optional `types` filter; `agent_timeline` defaults to the activity types above. ACP exposes tool calls, plans, usage, commands and modes directly; Codex app-server exposes command, file-change and MCP/tool items plus turn plans; Claude stream-json exposes `tool_use`/`tool_result` plus usage and cost at turn end. PTY and T3 workers do not invent activity they cannot observe.
+
+Activity events are evidence, not approval. A `completed` tool call means the CLI reported it finished; it does not prove the command succeeded or that the work is correct. Treat `args`/`result` as private repository data: they are bounded and secret-redacted, but they are not content-classified, so do not forward them to another party.
+
 ### Host-neutral connection
 
 Any MCP host can use the same bridge: Grok Bot, Claude Code, Codex, Cursor, OpenBot, Muse or a local script. Host-specific features stay on the host; the bridge does not require a particular card, routine, memory or file API. A host should:
 
 1. Call `agent_capabilities` and select `bridge` or `t3` explicitly.
 2. Call `agent_discover` compact by default; request `detail: "full"` only when ACP authentication metadata is needed.
-3. Use bounded `agent_read`/`agent_wait` pages and pass `nextCursor` back as `cursor`.
+3. Use bounded `agent_read`/`agent_wait` pages and pass `nextCursor` back as `cursor`. Use `agent_timeline` when only tool calls, plans, usage or notices are needed.
 4. Render questions and approvals in whatever native surface it has. A host without cards must use explicit text choices; it must not auto-approve.
 5. Keep credentials and OAuth approval on the owner's host. A cloud agent cannot reach a host-only loopback bridge without an owner-controlled HTTPS ingress.
 

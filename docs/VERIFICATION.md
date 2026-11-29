@@ -1,5 +1,14 @@
 # Verification and remaining acceptance gates
 
+## Normalized activity timeline checkpoint: 2026-11-29
+
+- `npm run lint` (strict production and test TypeScript) and `npm run build` passed. `agent_timeline` is now advertised by `agent_capabilities`, uses the existing bounded read budget and `types` filter, and returns normalized `tool_call`, `plan`, `usage`, `notice`, `commands` and `mode` events. ACP, Codex app-server and Claude stream-json forward those events; PTY and T3 do not invent activity.
+- Serial full-suite Vitest (`npx vitest run --cache=false --maxWorkers=1`) passed **390 tests**, skipped 1, and failed the same environment-specific `managed-install.test.ts` Windows logon trampoline test. This host has no VBScript engine (`cscript` reports `There is no script engine for file extension ".vbs"`); even direct `WScript.Quit 23` returns 1. Excluding `tests/managed-install.test.ts`, the result is **368 passed, 1 skipped**.
+- A real child-process ACP fixture now emits `tool_call`, `plan`, `usage_update`, `available_commands_update`, `current_mode_update` and `notice` before its permission request. The adapter, HTTP/MCP integration test and a built-process acceptance run all observed the normalized order and fields. Tool-call IDs are stable across start/finish, and `agent_read` with `types: ["tool_call"]` returns only that event.
+- Built-process acceptance: `node dist/index.js bridge-http <owner.json> 0` ran against a disposable Git repository and the ACP fixture, then `bridge-call` performed `agent_start` → `agent_read` (pending permission) → `agent_timeline` → filtered `agent_read` → `agent_capabilities` → `agent_respond` (deny) → `agent_verify` → `agent_finish`. `agent_capabilities` listed `agent_timeline` and `tool_call`; `agent_timeline` returned `["tool_call","plan","usage","commands","mode","notice"]`; the fixture tool call was `call-1` / `Delete files` / `pending`; verification passed and the session finished. The disposable repository, state and processes were removed afterward.
+- Codex app-server command/file-change/MCP-tool/plan normalization and Claude `tool_use`/`tool_result`/usage normalization are covered by transport-level tests. No live authenticated Codex or Claude CLI was used in this checkpoint, so their exact production event shapes remain a separate acceptance gate.
+- Limits: Windows host only; no live T3 Code instance, real provider account or hosted Grok Bot run was used. Browser automation is not applicable to this headless MCP/CLI surface; the built HTTP/MCP process run above is the functional evidence.
+
 ## T3 spawn and payload-budget checkpoint: 2026-11-29
 
 - `npm run lint` and `npm run build` passed. `npm pack --dry-run` produced the expected 307-file package without installing or publishing it.
