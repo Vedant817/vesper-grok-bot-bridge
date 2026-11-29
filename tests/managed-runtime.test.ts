@@ -11,7 +11,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { managedPaths } from '../src/managed/paths.js';
 import { ensureCredential, hardenHome, readCredential } from '../src/managed/credentials.js';
 import { controlPipe, ensureControlKey } from '../src/managed/control.js';
-import { daemonStatus, healthManaged, runManagedDaemon, startManaged, stopManaged } from '../src/managed/runtime.js';
+import { daemonStatus, healthManaged, managedConnection, runManagedDaemon, startManaged, stopManaged } from '../src/managed/runtime.js';
 import { createManagedProxy } from '../src/managed/proxy.js';
 import { Redactor } from '../src/safety.js';
 import { powershellEnvironment, powershellScript } from '../src/managed/powershell.js';
@@ -90,7 +90,7 @@ describe('managed private runtime and restart-safe MCP proxy', { timeout: 60000 
 
   it('keeps one MCP client connected across daemon shutdown and fresh daemon startup', async () => {
     daemon = await runManagedDaemon(paths, { repository: directory, redactor: new Redactor() });
-    const proxy = createManagedProxy(paths), client = new Client({ name: 'managed-proxy-test', version: '1' });
+    const proxy = createManagedProxy(paths, managedConnection), client = new Client({ name: 'managed-proxy-test', version: '1' });
     const [front, back] = InMemoryTransport.createLinkedPair();
     await proxy.connect(back); await client.connect(front);
     try {
