@@ -4,7 +4,7 @@ import type { WorkerEvent } from '../contracts.js';
 import { resolve } from 'node:path';
 import { scopedPath } from './scoped-path.js';
 import { Redactor } from '../safety.js';
-import { clip } from '../payload.js';
+import { clip } from '../text.js';
 
 const brief = (value: unknown, max: number) => value === undefined ? undefined : clip(typeof value === 'string' ? value : JSON.stringify(value), max);
 const statusOf = (value: unknown) => ['pending', 'in_progress', 'completed', 'failed', 'cancelled'].includes(String(value)) ? String(value) as 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled' : 'in_progress';

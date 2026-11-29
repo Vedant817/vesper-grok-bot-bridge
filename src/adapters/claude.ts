@@ -4,7 +4,7 @@ import { AsyncQueue, type Wire, type RpcMessage } from '../rpc.js';
 import { PendingRequestResolvedError, type Worker, type WorkerEvent } from '../contracts.js';
 import { scopedPath } from './scoped-path.js';
 import { Redactor } from '../safety.js';
-import { clip } from '../payload.js';
+import { clip } from '../text.js';
 
 const brief = (value: unknown, max: number) => value === undefined ? undefined : clip(typeof value === 'string' ? value : JSON.stringify(value), max);
 

@@ -8,6 +8,10 @@ export class PendingRequestResolvedError extends Error {
     this.name = 'PendingRequestResolvedError';
   }
 }
+/** Result of an owner verifier command; output is already redacted by the caller. */
+export interface Verification { passed: boolean; output: string }
+/** Terminal outcome of one bounded legacy supervisor run. */
+export interface RunResult { state: 'completed' | 'stopped' | 'failed'; reason: string; turns: number }
 export type ToolCallStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled';
 export interface ToolCallEvent {
   type: 'tool_call';

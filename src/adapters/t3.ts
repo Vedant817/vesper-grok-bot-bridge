@@ -4,7 +4,7 @@ import { realpath } from 'node:fs/promises';
 import type { Worker, WorkerEvent } from '../contracts.js';
 import { git } from '../worktree.js';
 import { t3Thread, type ToolCaller } from './mcp.js';
-import { clip } from '../payload.js';
+import { clip } from '../text.js';
 
 /** T3 completion items can be large; keep a bounded, line-oriented summary. */
 function summarizeT3Items(items: unknown, maxChars = 12000): string {

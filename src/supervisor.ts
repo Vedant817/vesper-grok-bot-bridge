@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto';
-import type { Worker, Reasoner } from './contracts.js';
+import type { Worker, Reasoner, Verification, RunResult } from './contracts.js';
 import { PendingRequestResolvedError } from './contracts.js';
 import { classifyPermission, Redactor, RedactedRecords } from './safety.js';
 import { Memory } from './memory.js';
 import { verifyWorktree, changes } from './worktree.js';
 
-export interface Verification { passed: boolean; output: string }
+export type { Verification, RunResult } from './contracts.js';
 export interface RunConfig { cwd: string; goal: string; maxTurns?: number; maxEvents?: number; timeoutMs?: number; signal?: AbortSignal }
-export interface RunResult { state: 'completed' | 'stopped' | 'failed'; reason: string; turns: number }
 export class Supervisor {
   constructor(private readonly worker: Worker, private readonly reasoner: Reasoner, private readonly memory: Memory, private readonly verify: (cwd: string, signal: AbortSignal) => Promise<Verification>, private readonly redactor = new Redactor()) {}
   async run(config: RunConfig): Promise<RunResult> {
