@@ -104,6 +104,7 @@ modules:
       - src/bridge/router.ts
       - src/bridge/tools.ts
       - src/bridge/application.ts
+      - src/bridge/session-store.ts
     paths:
       - src/bridge/service.ts
       - src/bridge/router.ts
@@ -112,12 +113,13 @@ modules:
       - src/bridge/types.ts
       - src/bridge/config.ts
       - src/bridge/monitoring.ts
+      - src/bridge/session-store.ts
     allowed_dependencies: [core-contracts, runtime-evidence, host-payload, provider-registry, provider-adapters, t3-integration, mcp-protocol]
     platforms: [win32, linux, darwin]
     configuration: Strict owner bridge configuration; roots, verifier, limits, optional T3 block.
     state: Per-session snapshots, routing receipts and owner token; filesystem state outside repositories.
     lifecycle: Single bridge instance owns state directory; explicit close and recovery.
-    tests: [tests/bridge.test.ts, tests/bridge-mcp.test.ts, tests/routing.test.ts, tests/monitoring.test.ts, tests/t3-spawn.test.ts]
+    tests: [tests/bridge.test.ts, tests/bridge-mcp.test.ts, tests/session-store.test.ts, tests/routing.test.ts, tests/monitoring.test.ts, tests/t3-spawn.test.ts]
     distribution: internal
     extraction: High risk because of the large service surface; deepen behind smaller session/evidence modules before extraction.
     upstream: []

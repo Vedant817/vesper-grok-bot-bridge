@@ -2,13 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   mkdir,
-  open,
   realpath,
-  readFile,
-  readdir,
-  rename,
-  rmdir,
-  unlink,
 } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import {
@@ -35,6 +29,7 @@ import {
 } from "./config.js";
 import type { Provider } from "./provider.js";
 import type { Evidence, SessionSnapshot, StartSession } from "./types.js";
+import { SessionStore } from "./session-store.js";
 import {
   boundEvents,
   capArray,
@@ -68,11 +63,11 @@ export class BridgeService {
   private closed = false;
   private mutationGuard?: () => void;
   private readonly dispatchContext = new AsyncLocalStorage<boolean>();
-  private readonly ownerToken = randomUUID();
   private constructor(
     private config: ReturnType<typeof bridgeConfigSchema.parse>,
     private providers: Provider[],
     private redactor: Redactor,
+    private readonly store: SessionStore,
   ) {}
   static async create(
     input: BridgeConfig,
@@ -144,35 +139,13 @@ export class BridgeService {
     }
     if (new Set(providers.map((p) => p.id)).size !== providers.length)
       throw new Error("Duplicate provider IDs");
-    const service = new BridgeService(config, providers, redactor);
-    await service.acquireOwner();
+    const { store, snapshots } = await SessionStore.open(
+      config.stateDirectory,
+      redactor,
+    );
+    const service = new BridgeService(config, providers, redactor, store);
     try {
-      await mkdir(join(config.stateDirectory, "sessions"), { recursive: true });
-      await mkdir(join(config.stateDirectory, "worktrees"), {
-        recursive: true,
-      });
-      for (const name of await readdir(
-        join(config.stateDirectory, "sessions"),
-      )) {
-        if (!/^[a-f0-9-]{36}\.json$/.test(name)) continue;
-        const snapshot = JSON.parse(
-          await readFile(join(config.stateDirectory, "sessions", name), "utf8"),
-        ) as SessionSnapshot;
-        if (
-          snapshot.id + ".json" !== name ||
-          !Array.isArray(snapshot.events) ||
-          !Array.isArray(snapshot.pending)
-        )
-          throw new Error("Invalid persisted bridge session");
-        if (
-          ["starting", "running", "awaiting_input"].includes(snapshot.status)
-        ) {
-          snapshot.status = "interrupted";
-          snapshot.pending = [];
-          snapshot.error =
-            "Bridge restarted; reconnect explicitly with resume. Old approval requests are invalid.";
-        }
-        snapshot.pending = snapshot.pending.map(annotatePending);
+      for (const snapshot of snapshots) {
         service.sessions.set(snapshot.id, {
           snapshot,
           abort: new AbortController(),
@@ -180,12 +153,10 @@ export class BridgeService {
           records: new RedactedRecords(redactor),
           received: snapshot.cursor,
         });
-        if (snapshot.status === "interrupted")
-          await service.persist(service.sessions.get(snapshot.id)!);
       }
       return service;
     } catch (error) {
-      await service.releaseOwner();
+      await store.close();
       throw error;
     }
   }
@@ -792,7 +763,7 @@ export class BridgeService {
         }),
       ),
     );
-    await this.releaseOwner();
+    await this.store.close();
   }
   private pump(l: Live) {
     const signal = l.abort.signal;
@@ -1009,68 +980,7 @@ export class BridgeService {
       error instanceof Error ? error.message : String(error),
     );
   }
-  private async acquireOwner() {
-    const path = join(this.config.stateDirectory, "owner.json");
-    const guard = join(this.config.stateDirectory, "owner-acquisition");
-    try {
-      await mkdir(guard);
-    } catch {
-      throw new Error("Bridge state owner acquisition already in progress");
-    }
-    try {
-      try {
-        const previous = JSON.parse(await readFile(path, "utf8")) as {
-          pid: number;
-        };
-        let alive = true;
-        try {
-          process.kill(previous.pid, 0);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ESRCH") alive = false;
-        }
-        if (alive)
-          throw new Error("Bridge state directory already has a live owner");
-        await unlink(path);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      }
-      const handle = await open(path, "wx", 0o600);
-      try {
-        await handle.writeFile(
-          JSON.stringify({ pid: process.pid, token: this.ownerToken }),
-        );
-      } finally {
-        await handle.close();
-      }
-    } finally {
-      await rmdir(guard);
-    }
-  }
-  private async releaseOwner() {
-    const path = join(this.config.stateDirectory, "owner.json");
-    const owner = JSON.parse(await readFile(path, "utf8")) as { token: string };
-    if (owner.token === this.ownerToken) await unlink(path);
-  }
   private async persist(l: Live) {
-    const now = new Date().toISOString();
-    if (l.snapshot.status === "starting" && !l.snapshot.cursor) {
-      l.snapshot.createdAt ??= now;
-      l.snapshot.lastActivityAt ??= now;
-    }
-    l.snapshot.updatedAt = now;
-    const target = join(
-      this.config.stateDirectory,
-      "sessions",
-      l.snapshot.id + ".json",
-    );
-    const temporary = target + "." + randomUUID() + ".tmp";
-    const handle = await open(temporary, "wx", 0o600);
-    try {
-      await handle.writeFile(this.redactor.json(l.snapshot));
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    await rename(temporary, target);
+    await this.store.save(l.snapshot);
   }
 }
