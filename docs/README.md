@@ -16,14 +16,11 @@
 
 ## Publishers and contributors
 
-- [PR 1 review and corrections](PR1_REVIEW.md): confirmed defects, regression coverage and remaining acceptance boundaries.
-
 - [Remote test environment](TEST_ENVIRONMENT.md): free standard GitHub runners, package acceptance, fixture labs, cleanup and coverage limits.
 
 - [Two Bot template sources](../community/README.md): profiles, roles, listing copy and publishing boundaries.
 - [Build and distribute](DISTRIBUTION.md): CLI archive, publisher source kit, hashes and release checklist.
 - [Contributor guide and directory map](../CONTRIBUTING.md).
-- [T3 Tots contribution handoff](T3_TOTS_CONTRIBUTION.md): the dedicated T3 Code worker thread and its one-fix-per-PR queue.
 - [Architecture](ARCHITECTURE.md), [protocol contracts](PROTOCOLS.md), [verification history and limits](VERIFICATION.md).
 - [System design diagrams](SYSTEM_DESIGN.md): Mermaid overview, networking, OAuth, task lifecycle, technology inventory and interview notes.
 - [Community overview diagrams](../community/overview): Excalidraw exports for introducing the two routes.
