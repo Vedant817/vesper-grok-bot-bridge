@@ -35,7 +35,7 @@ Install the published runtime first: `npm install -g grok-bot-mcp-agent@0.1.2`. 
 
 ### Expose the standalone endpoint
 
-Hosted bots cannot reach loopback. Terminate TLS at an owner-controlled ingress or tunnel, then publish the public HTTPS origin:
+Hosted bots cannot reach loopback. Terminate TLS at an owner-controlled ingress or tunnel, then publish the public HTTPS origin (if `setup` used a custom home, pass `--home /path/to/managed-home` to every `stop`, `start`, and `remote ...` command below, or set `GROK_AGENT_BRIDGE_HOME`):
 
 ```sh
 grok-agent-bridge stop
@@ -46,7 +46,7 @@ grok-agent-bridge remote status
 
 `--origin` must be an exact HTTPS origin with no path, query or credentials. The public MCP URL is `https://bridge.example.com/mcp`. For a quick tunnel, enroll its public origin with `remote enable` and restart; tunnel URLs change when the tunnel restarts.
 
-When the bot opens the connector, it registers and redirects to the bridge authorization page. Approve that exact request locally:
+When the bot opens the connector, it registers and redirects to the bridge authorization page. Approve that exact request locally (again passing `--home /path/to/managed-home` to each `remote` command if using a custom home):
 
 ```sh
 grok-agent-bridge remote pending
