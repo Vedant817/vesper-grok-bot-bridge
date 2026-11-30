@@ -6,6 +6,8 @@ Reviewed **23 October 2026** against Tailscale's [Funnel](https://tailscale.com/
 
 The standalone bridge listens only on `127.0.0.1`. HTTPS is terminated by an owner-controlled tunnel or reverse proxy, which forwards to that loopback port. Remote MCP clients enroll through the bridge's OAuth/PKCE flow with local owner approval; every `/mcp` request requires an authorized bearer credential. The bridge checks Host against the configured HTTPS origin (including any port) or the exact loopback endpoint, and checks any supplied Origin header against the configured origin. OAuth discovery and enrollment endpoints remain publicly reachable. A VPN, tailnet or tunnel can protect the path, but it cannot replace those controls or authorize a provider account. The bridge is single-owner, not multi-tenant.
 
+The bearer-authenticated loopback compatibility listener shares its session budget between Streamable HTTP and legacy SSE (default 16 total). Switching transport does not create extra capacity; a full listener returns 429 with `Retry-After`. On Streamable HTTP (`/mcp`), idle expiry pauses while a POST RPC response is outstanding and resumes after completion; a passive GET event subscription alone does not keep a session alive. Legacy SSE (`/sse`) keeps a fixed ten-minute session lifetime even if a `/messages` request is outstanding, and subsequent `/messages` requests after expiry receive 404. Caller timeouts still apply. Its session cap is separate from provider task limits.
+
 ```text
 Grok Bot cloud -- HTTPS --> T3 Connect relay --> T3 host
 Grok Bot cloud -- HTTPS --> owner tunnel / Tailscale Funnel --> 127.0.0.1 bridge

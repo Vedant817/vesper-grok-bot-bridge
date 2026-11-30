@@ -4,6 +4,9 @@ import { AsyncQueue, type Wire, type RpcMessage } from '../rpc.js';
 import { PendingRequestResolvedError, type Worker, type WorkerEvent } from '../contracts.js';
 import { scopedPath } from './scoped-path.js';
 import { Redactor } from '../safety.js';
+import { clip } from '../text.js';
+
+const brief = (value: unknown, max: number) => value === undefined ? undefined : clip(typeof value === 'string' ? value : JSON.stringify(value), max);
 
 /** Native Claude Code bidirectional stream-json control protocol (Agent SDK). */
 export class ClaudeWorker implements Worker {
@@ -11,12 +14,13 @@ export class ClaudeWorker implements Worker {
   private queue = new AsyncQueue<WorkerEvent>();
   private pending = new Map<string, any>();
   private resolved = new Set<string>();
+  private toolNames = new Map<string, string>();
   private session?: string;
   private active = false;
   private cancelling = false;
   private closed = false;
   private cwd = '';
-  constructor(private readonly connect: (cwd: string) => Promise<Wire>, private readonly resumeId?: string) {}
+  constructor(private readonly connect: (cwd: string) => Promise<Wire>, private readonly resumeId?: string, private readonly redactor = new Redactor()) {}
   get nativeSessionId(): string | undefined { return this.session; }
   private send(frame: unknown): void { if (!this.wire || this.closed) throw new Error('Claude connection closed'); this.wire.send(frame as RpcMessage); }
   async start(cwd: string, task: string): Promise<void> {
@@ -67,9 +71,28 @@ export class ClaudeWorker implements Worker {
         this.queue.push({ type: 'permission', id: m.request_id, request: { ...(scoped ? { cwd: this.cwd } : {}), command: r.tool_name === 'Bash' ? r.input?.command : undefined, description: JSON.stringify({ tool: r.tool_name, input: r.input, scopeEvidence: scoped ? 'Bound to worktree' : 'Missing or outside-worktree file path' }) } });
       }
     }
-    if (m.type === 'assistant' && !m.parent_tool_use_id) for (const c of m.message?.content ?? []) if (c.type === 'text' && typeof c.text === 'string') this.queue.push({ type: 'output', text: c.text });
+    if (m.type === 'assistant' && !m.parent_tool_use_id) for (const raw of m.message?.content ?? []) {
+      const c = ['tool_use', 'tool_result'].includes(raw.type) ? JSON.parse(this.redactor.json(raw)) : raw;
+      if (c.type === 'text' && typeof c.text === 'string') this.queue.push({ type: 'output', text: c.text });
+      if (c.type === 'tool_use' && typeof c.id === 'string' && typeof c.name === 'string') {
+        if (this.toolNames.size >= 200) this.toolNames.delete(this.toolNames.keys().next().value!);
+        this.toolNames.set(c.id, c.name.slice(0, 200));
+        this.queue.push({ type: 'tool_call', id: c.id, name: c.name.slice(0, 200), kind: 'tool', status: 'in_progress', ...(brief(c.input, 2000) ? { args: brief(c.input, 2000) } : {}) });
+      }
+    }
+    if (m.type === 'user') for (const raw of m.message?.content ?? []) {
+      const c = ['tool_use', 'tool_result'].includes(raw.type) ? JSON.parse(this.redactor.json(raw)) : raw;
+      if (c.type === 'tool_result' && typeof c.tool_use_id === 'string') this.queue.push({ type: 'tool_call', id: c.tool_use_id, name: (typeof c.name === 'string' ? c.name : this.toolNames.get(c.tool_use_id) ?? 'tool').slice(0, 200), kind: 'tool', status: c.is_error ? 'failed' : 'completed', ...(brief(c.content, 4000) ? { result: brief(c.content, 4000) } : {}) });
+    }
     if (m.type === 'result' && this.active) {
       this.active = false;
+      if (m.usage && typeof m.usage === 'object') {
+        const usage: any = { type: 'usage' };
+        if (Number.isFinite(m.usage.input_tokens)) usage.inputTokens = m.usage.input_tokens;
+        if (Number.isFinite(m.usage.output_tokens)) usage.outputTokens = m.usage.output_tokens;
+        if (Number.isFinite(m.total_cost_usd)) usage.cost = { amount: m.total_cost_usd, currency: 'USD' };
+        if (usage.inputTokens !== undefined || usage.outputTokens !== undefined || usage.cost) this.queue.push(usage);
+      }
       for (const id of this.pending.keys()) this.resolvePending(id);
       const errors = Array.isArray(m.errors) ? m.errors.filter((e: unknown): e is string => typeof e === 'string' && !!e.trim()) : [];
       const detail = errors.length ? errors.join('; ') : typeof m.result === 'string' && m.result.trim() ? m.result : typeof m.subtype === 'string' && m.subtype !== 'success' ? m.subtype : typeof m.api_error_status === 'number' ? `API error (HTTP ${m.api_error_status})` : 'unknown error';

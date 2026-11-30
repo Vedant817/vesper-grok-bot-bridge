@@ -5,20 +5,48 @@
 
 Use Grok Bot to supervise coding agents: start a task, inspect the agent's response, resolve delegated technical input, request improvements in the same session, and review real verification before accepting work.
 
-Explore the [system design diagrams, technology stack and architecture walkthrough](docs/SYSTEM_DESIGN.md).
+**No clone or source build required.** Install the published npm package once, then connect your assistant to your own coding computer.
 
-## Choose your setup
+## Start here
 
-We maintain **two focused Bot templates**, with different tool contracts. [Full route comparison](docs/ROUTES.md).
+- **New to terminal commands?** Follow [community setup](docs/GETTING_STARTED.md): prerequisites, installation, success checks and troubleshooting.
+- **Already use T3 Code?** Add [Vesper — T3](https://x.ai/bot/H2br1687IFJlyapDHroic) and follow [T3 Connect setup](docs/T3_CONNECT_QUICKSTART.md). T3 supplies its own connection; no bridge package is needed.
+- **Use coding CLIs without T3?** Use the quick install below. Add [Vesper — CLI](https://x.ai/bot/BuUvKwDGbSoqwNvNDreQk) if you want Grok Bot to supervise them.
 
-| What you use | Bot template | MCP server | Setup guide |
-| --- | --- | --- | --- |
-| T3 Code | [Vesper — T3](https://x.ai/bot/H2br1687IFJlyapDHroic) ([source](community/t3/PROFILE.md)) | T3 already supplies its server through T3 Connect; no bridge install | [T3 setup](docs/T3_CONNECT_QUICKSTART.md) |
-| Coding CLIs without T3 | [Vesper — CLI](https://x.ai/bot/BuUvKwDGbSoqwNvNDreQk) ([source](community/cli/PROFILE.md)) | Install this project's CLI/MCP bridge once; enroll multiple ACP/native CLIs | [Standalone MCP setup](docs/STANDALONE.md), [provider enrollment](docs/CLI_CONNECTIONS.md) |
+## Quick install — no clone
 
-Recipients add a published Bot through the Grok Bot Marketplace or a shared template link. The profiles above are the publisher source files. **Both templates are published and shareable:** [Vesper — CLI](https://x.ai/bot/BuUvKwDGbSoqwNvNDreQk) and [Vesper — T3](https://x.ai/bot/H2br1687IFJlyapDHroic); inside the Grok Bot app the one-click add links are `grokbot://app/v1/bot-template?id=BuUvKwDGbSoqwNvNDreQk` and `grokbot://app/v1/bot-template?id=H2br1687IFJlyapDHroic`. Custom MCP servers are installed separately; importing a Bot does not install software or authenticate coding accounts. [Template publishing details](community/README.md).
+Install [Node.js 22 or newer with npm](https://nodejs.org/en/download), [Git](https://git-scm.com/downloads), and your chosen coding CLI. Sign in through that CLI's native login first. Your own project needs Git history and a real test/check command.
 
-A combined Bot is optional for advanced users who connect both resources and select the route explicitly. It is not the default offering and must never silently move work between backends. There is one MCP server implementation in this repository, not one server per CLI. T3's server is a separate product.
+Open PowerShell on Windows or Terminal on macOS/Linux. Replace the quoted path with **your own existing coding project**, not a Vesper checkout:
+
+```sh
+npm install -g grok-bot-mcp-agent@0.1.2
+grok-agent-bridge setup --repository "C:/Code/my-project"
+grok-agent-bridge doctor
+grok-agent-bridge call agent_discover
+```
+
+On macOS/Linux use a path such as `"/Users/you/Code/my-project"`. This guide pins the currently verified npm version; see [npm](https://www.npmjs.com/package/grok-bot-mcp-agent) for published releases.
+
+**Success checks:** setup reports `enrollment.enrolled: true`; `doctor` reports `healthy: true`; discovery includes your selected provider with `available: true`. Availability does not prove provider login, balance or a successful coding task. If enrollment needs a verifier, follow [the fix](docs/GETTING_STARTED.md#project-enrollment-failed). ACP providers need [one-time enrollment](docs/CLI_CONNECTIONS.md).
+
+Setup installs a per-user bridge, registers supported local MCP clients, and configures Windows sign-in startup by default. Add `--no-autostart --no-clients` to `setup` to manage those yourself. Setup can download runtime dependencies. Windows has the most validation; macOS/Linux startup and live acceptance have separate limits in [managed installation](docs/BRIDGE.md).
+
+## Connect your assistant
+
+**Local Codex, Claude Code or OpenCode:** restart the client after setup so it loads its MCP registration. Ask it to discover bridge providers and repositories without starting a task. Local connections need no public tunnel. For other clients, use [manual stdio configuration](docs/CONNECTING_BOTS.md#local-stdio-clients).
+
+**Grok Bot:** add [Vesper — CLI](https://x.ai/bot/BuUvKwDGbSoqwNvNDreQk), then complete [remote HTTPS enrollment](docs/STANDALONE.md#remote-https-enrollment). A Bot template supplies instructions; it does not install software or connect your computer.
+
+**ChatGPT, Claude Desktop and other hosted assistants:** use [the per-host guide](docs/CONNECTING_BOTS.md). Cloud access needs your public HTTPS `/mcp` endpoint, a tunnel or reverse proxy, and local OAuth approval. The bridge does not create a hosted endpoint. There is currently no graphical installer or one-click cloud setup; someone familiar with tunnels may need to help with that step.
+
+For your first connection check, ask:
+
+> Discover my enrolled repositories and bridge providers. Report what is available without starting a task or editing files.
+
+Then select an exact repository, provider and model. See [your first task](docs/GETTING_STARTED.md#try-your-first-task) for reviewing changes and verification. No xAI API key is needed for bridge mode.
+
+For upgrades, adding projects, disconnecting or uninstalling, see [maintenance and recovery](docs/GETTING_STARTED.md#update-or-remove-the-bridge).
 
 ## System architecture
 
@@ -61,21 +89,9 @@ flowchart TB
 
 All five diagrams are saved in [docs/diagrams](docs/diagrams/README.md), with editable Mermaid sources and SVG exports. See the [full system-design guide](docs/SYSTEM_DESIGN.md) for networking, OAuth, task verification, optional integrations and the technology inventory.
 
-## Standalone MCP: install once
+## Alternative installation
 
-Requires Node.js 22+, npm, Git and your chosen authenticated coding CLI/ACP adapter. Install the published package from [npm](https://www.npmjs.com/package/grok-bot-mcp-agent):
-
-```powershell
-npm install -g grok-bot-mcp-agent
-grok-agent-bridge setup --repository C:/Code/my-project
-grok-agent-bridge doctor
-```
-
-Prefer a checksum-verified offline archive? Download the runtime archive from a trusted [GitHub release](https://github.com/Vedant817/vesper-grok-bot-bridge/releases), verify its SHA-256 sidecar, then install it by local path (`npm install -g ./grok-bot-mcp-agent-<version>.tgz`).
-
-For repositories without a suitable detected test/check command, enroll the real verifier explicitly. Then enroll your exact ACP executable/model, configure a stable owner-controlled HTTPS gateway and approve OAuth locally. **Continue with [the complete standalone guide](docs/STANDALONE.md)**; the three commands above alone do not connect Grok Bot's cloud connector to your computer.
-
-Setup persists per-user paths and credentials and configures supported sign-in startup. Workers run in background isolated Git worktrees; no visible terminal or T3 installation is required. A single installed bridge can operate multiple owner-enrolled CLIs. Local MCP hosts can use `grok-agent-bridge connect` over stdio. Grok Bot uses the authenticated HTTPS/OAuth route. No xAI API key is needed when Grok Bot supplies reasoning.
+If a trusted publisher supplies a runtime `.tgz`, install it by local path. Follow [archive installation](docs/DISTRIBUTION.md#install-the-standalone-runtime) and verify its checksum. An archive does not bundle Node, Git, coding providers or all runtime dependencies. GitHub's source ZIP is for developers.
 
 ## T3 MCP: connect once
 
@@ -95,6 +111,8 @@ The coding computer must stay awake and online with its selected backend and tun
 
 ## Develop and distribute
 
+Cloning is only needed to change Vesper itself. From a source checkout:
+
 ```sh
 npm ci
 npm run lint
@@ -107,4 +125,4 @@ The final command builds the installable CLI/MCP runtime and a **publisher sourc
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the directory map and contribution workflow, and [the documentation index](docs/README.md) for all guides. The optional [legacy API-key supervisor](docs/LEGACY_SUPERVISOR.md) is documented separately.
 
-Unofficial community integration under [MIT](LICENSE); no vendor endorsement, account-policy approval, public npm publication or universal provider certification is implied.
+Unofficial community integration under [MIT](LICENSE); no vendor endorsement, account-policy approval or universal provider certification is implied.

@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { request } from 'node:http';
 import { GrokReasoner } from '../src/grok.js';
+import type { BridgeService } from '../src/bridge/service.js';
+import type { T3Spawner } from '../src/bridge/t3-spawn.js';
 
 describe('real MCP loopback HTTP and legacy SSE', () => {
   const token = 'test-token-at-least-24-characters';
@@ -92,6 +94,105 @@ it('releases failed initialize requests before the session cap is exhausted', as
     const connection = await McpConnection.connect(host.url + '/mcp', token); await connection.close();
   } finally { await host.close(); }
 });
+it('exposes authenticated transport health and rejects over-capacity sessions with Retry-After', async () => {
+  const token = 'test-token-at-least-24-characters';
+  const host = await serveHttp({ repository: process.cwd(), redactor: new Redactor() }, token, 0, { maxSessions: 2 });
+  const initialize = async (id: number) => {
+    const response = await fetch(host.url + '/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'capacity-test', version: '1' } } }),
+    });
+    await response.text();
+    return response;
+  };
+  try {
+    expect((await fetch(host.url + '/healthz')).status).toBe(401);
+    const first = await initialize(1), second = await initialize(2);
+    expect(first.status).toBe(200); expect(second.status).toBe(200);
+    const third = await initialize(3);
+    expect(third.status).toBe(429); expect(third.headers.get('retry-after')).toBe('1');
+    const health = await (await fetch(host.url + '/healthz', { headers: { Authorization: `Bearer ${token}` } })).json() as any;
+    expect(health).toMatchObject({ ok: true, maxSessions: 2, sessions: 2 });
+    expect(health.counters.rejected).toBe(1);
+  } finally { await host.close(); }
+});
+it.each(['sse', 'mcp'])('shares the configured session budget when %s connects first', async first => {
+  const token = 'test-token-at-least-24-characters';
+  const host = await serveHttp({ repository: process.cwd(), redactor: new Redactor() }, token, 0, { maxSessions: 1 });
+  const connection = await McpConnection.connect(host.url + '/' + first, token);
+  try {
+    const sse = await fetch(host.url + '/sse', { headers: { Authorization: `Bearer ${token}` } });
+    await sse.body?.cancel();
+    expect(sse.status).toBe(429); expect(sse.headers.get('retry-after')).toBe('1');
+    const http = await fetch(host.url + '/mcp', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'shared-capacity', version: '1' } } }),
+    });
+    await http.body?.cancel();
+    expect(http.status).toBe(429); expect(http.headers.get('retry-after')).toBe('1');
+    const health = async () => (await fetch(host.url + '/healthz', { headers: { Authorization: `Bearer ${token}` } })).json() as Promise<{ sessions: number }>;
+    expect((await health()).sessions).toBe(1);
+    await connection.close();
+    for (let attempt = 0; attempt < 20 && (await health()).sessions !== 0; attempt++) await new Promise(resolve => setTimeout(resolve, 25));
+    expect((await health()).sessions).toBe(0);
+    const replacement = await McpConnection.connect(host.url + (first === 'sse' ? '/mcp' : '/sse'), token);
+    await replacement.close();
+  } finally { await connection.close(); await host.close(); }
+});
+it('reaps idle MCP sessions before applying the cap', async () => {
+  const token = 'test-token-at-least-24-characters';
+  const host = await serveHttp({ repository: process.cwd(), redactor: new Redactor() }, token, 0, { maxSessions: 1, idleMs: 1000 });
+  const initialize = async (id: number) => {
+    const response = await fetch(host.url + '/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'idle-test', version: '1' } } }),
+    });
+    await response.text();
+    return response;
+  };
+  try {
+    expect((await initialize(1)).status).toBe(200);
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    expect((await initialize(2)).status).toBe(200);
+    const health = await (await fetch(host.url + '/healthz', { headers: { Authorization: `Bearer ${token}` } })).json() as any;
+    expect(health.counters.expired).toBeGreaterThanOrEqual(1);
+  } finally { await host.close(); }
+});
+it('keeps a busy RPC alive beyond the idle TTL and excludes it from admission reaping', async () => {
+  let started!: () => void, complete!: () => void;
+  const ready = new Promise<void>(resolve => { started = resolve; });
+  const work = new Promise<void>(resolve => { complete = resolve; });
+  const token = 'test-token-at-least-24-characters';
+  const host = await serveHttp({ repository: process.cwd(), redactor: new Redactor(), run: async () => { started(); await work; return { state: 'completed', turns: 1, reason: 'fixture', worktree: process.cwd() }; } }, token, 0, { maxSessions: 1, idleMs: 1000 });
+  const connection = await McpConnection.connect(host.url + '/mcp', token);
+  try {
+    const result = connection.call('supervisor_run', { goal: 'held request' }).then(value => ({ value }), error => ({ error }));
+    await ready;
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    const extra = await fetch(host.url + '/mcp', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'busy-session', version: '1' } } }),
+    });
+    await extra.body?.cancel(); expect(extra.status).toBe(429);
+    complete(); expect(await result).toHaveProperty('value');
+    await expect(connection.call('permission_evaluate', { executable: 'git', args: ['status', '--short'], cwd: process.cwd() })).resolves.toMatchObject({ allow: true });
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    const health = await (await fetch(host.url + '/healthz', { headers: { Authorization: `Bearer ${token}` } })).json() as { sessions: number };
+    expect(health.sessions).toBe(0);
+  } finally { complete(); await connection.close(); await host.close(); }
+});
+it('returns a delayed native T3 spawn receipt after the generic 30-second deadline', async () => {
+  const token = 'test-token-at-least-24-characters';
+  const receipt = { threadId: 'fixture-thread', mutationState: 'submitted', replayed: false };
+  const t3 = { spawn: async () => { await new Promise(resolve => setTimeout(resolve, 31000)); return receipt; } } as unknown as T3Spawner;
+  const host = await serveHttp({ repository: process.cwd(), redactor: new Redactor(), bridge: {} as BridgeService, t3 }, token);
+  const connection = await McpConnection.connect(host.url + '/mcp', token);
+  try {
+    await expect(connection.call('agent_t3_spawn', { projectId: 'project', provider: 'codex', model: 'fixture', task: 'task', requestId: 'fixture-spawn' })).resolves.toEqual(receipt);
+  } finally { await connection.close(); await host.close(); }
+}, 45000);
 it('never exposes provider error text or malformed decision fragments through MCP', async () => {
   const secret = 'customer-sensitive-credential';
   const reasoner = new GrokReasoner('key', 'model', new Redactor([secret]), async () => Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: secret }] }] }));

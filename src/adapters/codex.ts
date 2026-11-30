@@ -4,6 +4,10 @@ import type { WorkerEvent } from '../contracts.js';
 import { resolve } from 'node:path';
 import { scopedPath } from './scoped-path.js';
 import { Redactor } from '../safety.js';
+import { clip } from '../text.js';
+
+const brief = (value: unknown, max: number) => value === undefined ? undefined : clip(typeof value === 'string' ? value : JSON.stringify(value), max);
+const statusOf = (value: unknown) => ['pending', 'in_progress', 'paused', 'completed', 'failed', 'cancelled'].includes(String(value)) ? String(value) as 'pending' | 'in_progress' | 'paused' | 'completed' | 'failed' | 'cancelled' : 'in_progress';
 
 export class CodexWorker extends RpcWorker {
   private thread?: string;
@@ -14,7 +18,7 @@ export class CodexWorker extends RpcWorker {
   private early: RpcMessage[] = [];
   private fileChanges = new Map<string, any[]>();
   private turnError?: unknown;
-  constructor(connect: (cwd: string) => Promise<Wire>, private readonly options: { model?: string; resumeId?: string } = {}) { super(connect, false); }
+  constructor(connect: (cwd: string) => Promise<Wire>, private readonly options: { model?: string; resumeId?: string; redactor?: Redactor } = {}) { super(connect, false, options.redactor); }
   get nativeSessionId(): string | undefined { return this.thread; }
   async start(cwd: string, task: string): Promise<void> {
     const rpc = await this.open(cwd);
@@ -79,6 +83,28 @@ export class CodexWorker extends RpcWorker {
     if (message.method === 'item/started' && p.item?.type === 'fileChange' && typeof p.item.id === 'string' && Array.isArray(p.item.changes)) {
       if (this.fileChanges.size >= 100) this.fileChanges.delete(this.fileChanges.keys().next().value!);
       this.fileChanges.set(p.item.id, p.item.changes);
+    }
+    if ((message.method === 'item/started' || message.method === 'item/completed') && typeof p.item?.id === 'string') {
+      const item = this.metadata(p.item), done = message.method === 'item/completed';
+      if (item.type === 'commandExecution') {
+        const status = !done ? 'in_progress' : Number.isFinite(item.exitCode) && item.exitCode !== 0 ? 'failed' : statusOf(item.status ?? 'completed');
+        this.queue.push({ type: 'tool_call', id: item.id, name: 'command', kind: 'command', status, ...(brief(item.command, 2000) ? { args: brief(item.command, 2000) } : {}), ...(brief(item.aggregatedOutput, 4000) ? { result: brief(item.aggregatedOutput, 4000) } : {}) });
+      } else if (item.type === 'fileChange') {
+        const changes = Array.isArray(item.changes) ? item.changes : this.fileChanges.has(item.id) ? this.metadata(this.fileChanges.get(item.id)!) : undefined;
+        const locations = (changes ?? []).slice(0, 50).filter((change: any) => typeof change?.path === 'string').map((change: any) => ({ path: change.path }));
+        this.queue.push({ type: 'tool_call', id: item.id, name: 'file_change', kind: 'edit', status: done ? 'completed' : 'in_progress', ...(locations.length ? { locations } : {}), ...(changes ? { result: `${changes.length} file(s) changed` } : {}) });
+      } else if (item.type === 'mcpToolCall' || item.type === 'toolCall') {
+        const name = item.toolName ?? item.name ?? item.tool?.name ?? 'mcp_tool';
+        const args = brief(item.arguments ?? item.input, 2000);
+        const result = brief(item.result ?? item.output, 4000);
+        this.queue.push({ type: 'tool_call', id: item.id, name: String(name).slice(0, 200), kind: 'mcp', status: done ? statusOf(item.status ?? 'completed') : statusOf(item.status ?? 'in_progress'), ...(args ? { args } : {}), ...(result ? { result } : {}) });
+      }
+    }
+    if (message.method === 'turn/plan/updated') {
+      const source = p.plan ?? p.entries ?? p.update?.plan ?? p.update?.entries;
+      const raw = source === undefined ? undefined : this.metadata(source);
+      const entries = Array.isArray(raw) ? raw.slice(0, 50).map((entry: any) => ({ content: String(entry?.content ?? entry?.step ?? entry?.title ?? '').slice(0, 1000), ...(typeof entry?.status === 'string' ? { status: entry.status.slice(0, 40) } : {}), ...(typeof entry?.priority === 'string' ? { priority: entry.priority.slice(0, 40) } : {}) })).filter((entry: any) => entry.content) : [];
+      if (entries.length) this.queue.push({ type: 'plan', entries });
     }
     if (message.method === 'item/agentMessage/delta' && typeof p.delta === 'string') this.queue.push({ type: 'output', text: p.delta });
     if (message.method === 'turn/completed') {

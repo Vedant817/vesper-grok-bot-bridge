@@ -2,9 +2,9 @@ import { getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js
 import { McpConnection, type ToolCaller } from '../adapters/mcp.js';
 import { ConnectReauthorizationRequired, connectEndpoint, sameOriginFetch } from './security.js';
 import { credentialReference, FileConnectCredentialStore, type ConnectCredentialStore } from './store.js';
-import { discoverConnectLauncher } from './launcher.js';
+import { discoverConnectLauncher, type ConnectBridgeLauncher } from './launcher.js';
+export type { ConnectBridgeLauncher } from './launcher.js';
 
-export interface ConnectBridgeLauncher { command: string; args?: string[] }
 export interface ConnectConnectionOptions {
   endpoint: string;
   credentialRef: string;

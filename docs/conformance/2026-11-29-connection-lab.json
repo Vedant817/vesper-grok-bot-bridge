@@ -1,0 +1,19 @@
+{
+  "environment": {
+    "node": "v22.23.3",
+    "platform": "win32",
+    "loopback": true
+  },
+  "checks": {
+    "bearerRequired": true,
+    "streamableHttp": true,
+    "toolDiscovery": true,
+    "capabilityProfile": true,
+    "sessions": true,
+    "legacySse": true,
+    "sseToolCall": true,
+    "healthz": true,
+    "passed": true
+  },
+  "note": "Hosted bots still require owner HTTPS ingress/tunnel, OAuth authorization and their UI custom-connector step."
+}

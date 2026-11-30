@@ -10,9 +10,17 @@ See [persistent supervision and T3 Connect](SUPERVISION.md) for one-time OAuth e
 
 ## Managed installation (recommended)
 
+Community users: [install from npm without cloning](GETTING_STARTED.md). For an existing project:
+
+```sh
+npm install -g grok-bot-mcp-agent@0.1.2
+grok-agent-bridge setup --repository "C:/Code/my-project"
+grok-agent-bridge doctor
+```
+
 `setup` creates a per-user installation separate from the checkout, hardens its directory, stores a DPAPI-encrypted bearer token, installs MCP client entries, and starts a restart-safe local daemon.
 
-On a source checkout with Node.js 22+ and Git already installed, the one-time setup can also be run directly:
+**Contributors only:** on a source checkout with Node.js 22+ and Git installed, setup can also be run directly:
 
 ```sh
 npm ci
@@ -36,7 +44,7 @@ For Grok Bot's optional local-terminal route, enable its approved local executio
 
 ```sh
 npm pack
-npm install -g ./grok-bot-mcp-agent-0.1.0.tgz
+npm install -g ./grok-bot-mcp-agent-0.1.2.tgz
 grok-agent-bridge setup --repository /absolute/path/to/repo
 ```
 
@@ -57,7 +65,7 @@ An absent runtime receipt does not prove that the daemon stopped: setup also che
 
 Client registration is conservative: Codex, Claude, and OpenCode are registered only when the bridge entry is absent. An existing entry that points somewhere else is reported as `existing-entry-differs` instead of being overwritten. OpenCode JSONC comments and unrelated providers are preserved.
 
-Autostart uses a hidden VBS trampoline behind a per-installation scheduled task, with the current-user Startup folder as a fallback. It never requests elevation.
+The current source candidate uses a hidden WSF container selecting JScript explicitly behind a per-installation scheduled task, with the current-user Startup folder as a fallback. It never requests elevation. Owned legacy VBS startup files migrate when the owner next enables startup or runs setup; foreign files are preserved. Published npm `0.1.2` still uses VBS until a new package is released. See [ADR-0008](adr/0008-windows-script-host-startup.md).
 
 Security boundaries:
 
@@ -147,9 +155,11 @@ The MCP server, CLI adapters and local test clients are verified separately from
 
 | Tool | Use |
 | --- | --- |
-| `agent_discover` | Find providers, model IDs, availability and owner-enrolled session imports. An empty model list defers validation to the native agent; executable availability is not authentication proof. |
+| `agent_capabilities` | Read the compact route/tool/payload manifest first. It excludes schemas and provider catalogs. |
+| `agent_discover` | Find providers, model IDs, availability and owner-enrolled session imports. Compact by default; request full only for ACP metadata. An empty model list defers validation to the native agent; executable availability is not authentication proof. |
 | `agent_start` | Choose provider/model/directory/task and a stable requestId. Retries return the retained session; changed arguments with the same ID fail. |
-| `agent_sessions`, `agent_read` | Find sessions and read redacted activity after a cursor. Check `truncated` and `earliestCursor`. Pending requests are returned explicitly. |
+| `agent_sessions`, `agent_read` | Find compact session summaries and read redacted activity after a cursor. `agent_read` is bounded by `maxEvents`/`maxChars`; check `hasMore`, `nextCursor`, `payloadBytes` and `clippedEvents`. Pending requests are returned explicitly. |
+| `agent_timeline` | Read normalized CLI activity after a cursor (tool calls, plans, usage, notices, commands, mode changes). Use it to inspect what the worker did, not just its final claim. |
 | `agent_respond` | Answer a request by sessionId/requestId with answer or allow. Deterministically blocked operations cannot be approved. |
 | `agent_followup` | Continue a completed turn in the same native session with corrections. Repeated prompts and turn limits stop loops. |
 | `agent_verify` | Run the owner-selected command and collect current Git HEAD/diff evidence. |
@@ -157,8 +167,49 @@ The MCP server, CLI adapters and local test clients are verified separately from
 | `agent_cancel` | Interrupt and retain evidence/worktree. |
 | `agent_resume` | Continue an interrupted or disconnected completed native session after bridge restart. Old pending approval IDs are invalid. |
 | `agent_attach` | Enter an owner-enrolled existing native session by importId/task/requestId. |
+| `agent_t3_projects` | When a `t3` block is configured, list exact T3 projects as compact id/title pairs, read-only. |
+| `agent_t3_spawn` | When a `t3` block is configured, launch a native T3 thread directly through T3 MCP. It creates no bridge worktree and never falls back to a CLI. |
 
 `awaiting_review` means the coding agent ended a turn. It does not mean the task succeeded. The supervisor must inspect the result against the original goal, run verification, and either send a corrective follow-up or finish using the returned passing evidence ID. There is no unconditional automatic acceptance of worker claims.
+
+### Normalized activity
+
+`agent_timeline` returns the provider-neutral activity that the native protocol exposes:
+
+| Event | Meaning |
+| --- | --- |
+| `tool_call` | One tool or command invocation. Starts as `pending`/`in_progress` and finishes as `completed`/`failed`/`cancelled` with the same `id`; merge by ID. `args` and `result` are bounded, redacted summaries, never raw round-trip payloads. |
+| `plan` | The agent's current plan entries and their status. |
+| `usage` | Context/token usage and, when supplied, cost. |
+| `notice` | A native warning or informational notice. |
+| `commands` | Slash commands advertised by the agent. |
+| `mode` | Current agent/mode change. |
+
+`agent_read` still returns all events, including text and pending questions/permissions. Both tools accept an optional `types` filter; `agent_timeline` defaults to the activity types above. ACP exposes tool calls, plans, usage, commands and modes directly; Codex app-server exposes command, file-change and MCP/tool items plus turn plans; Claude stream-json exposes `tool_use`/`tool_result` plus usage and cost at turn end. PTY and T3 workers do not invent activity they cannot observe.
+
+Activity events are evidence, not approval. A `completed` tool call means the CLI reported it finished; it does not prove the command succeeded or that the work is correct. Treat `args`/`result` as private repository data: they are bounded and secret-redacted, but they are not content-classified, so do not forward them to another party.
+
+### Transport profile
+
+The bridge advertises `contract: "grok-agent-bridge/1"` for compatibility and an additive `profile: "grok-agent-bridge/2"` for the current transport behavior:
+
+- `agent_read` and `agent_wait` default to a compact session view. `detail: "full"` returns local snapshot fields such as the task, worktree, fingerprint and evidence.
+- Summary views omit tool `args`/`result`; use `detail: "full"` when those bounded summaries are required. `agent_timeline` is always compact.
+- WAN defaults are 20 events and 6,000 characters per page, with explicit `maxEvents`/`maxChars` for larger reads.
+- The HTTP `/mcp` session table has a configurable idle TTL (`MCP_SESSION_IDLE_MS`, default 15 minutes), an authenticated `/healthz` counter endpoint, and `429` + `Retry-After` when the session cap is full.
+- These are MCP-compatible tool/transport changes. The bridge does not implement SSE resumption, an outbound relay or a cross-process session host yet; those remain migration work.
+
+### Host-neutral connection
+
+Any MCP host can use the same bridge: Grok Bot, Claude Code, Codex, Cursor, OpenBot, Muse or a local script. Host-specific features stay on the host; the bridge does not require a particular card, routine, memory or file API. A host should:
+
+1. Call `agent_capabilities` and select `bridge` or `t3` explicitly.
+2. Call `agent_discover` compact by default; request `detail: "full"` only when ACP authentication metadata is needed.
+3. Use bounded `agent_read`/`agent_wait` pages and pass `nextCursor` back as `cursor`. Use `agent_timeline` when only tool calls, plans, usage or notices are needed.
+4. Render questions and approvals in whatever native surface it has. A host without cards must use explicit text choices; it must not auto-approve.
+5. Keep credentials and OAuth approval on the owner's host. A cloud agent cannot reach a host-only loopback bridge without an owner-controlled HTTPS ingress.
+
+A host that only supports stdio can use `grok-agent-bridge connect` instead of the remote HTTPS endpoint. The tool contract and limits are the same.
 
 ## Existing sessions and other providers
 
@@ -196,6 +247,17 @@ Custom CLI adapters may be registered under `providers` with an explicit protoco
 Supported protocols are `acp`, `codex` and `claude`; this is an extension point, not a claim that every application speaks them. Native Grok Build and OpenCode use ACP; maintained adapters can expose Codex and Claude through ACP. Antigravity now has an official standalone ACP server that requires its own enrollment; ordinary `agy` is not the ACP entrypoint. See [connections and live results](CLI_CONNECTIONS.md). Grok Bot remains the supervisor/client. Raw interactive CLIs without structured approvals cannot receive blanket affirmative keystrokes.
 
 To enable T3, add `t3: {"projectId":"YOUR_T3_PROJECT_ID"}` and privately set `T3_BEARER_TOKEN`. Runtime endpoint discovery uses the user's T3 runtime file; explicit endpoint/legacyEndpoint/tokenEnv overrides are owner-configurable. Issue a scoped token with `t3 auth session issue --subject mcp-client --scope orchestration:read --scope orchestration:operate --ttl 1h`. Discovery exposes IDs such as `t3:codex` and the live composer model catalog. The launch binds the explicit worktree and checks the returned model selection. T3 pending-question tools cannot approve runtime permissions; those waits report a blocker rather than being bypassed.
+
+### Native T3 spawn
+
+When the optional `t3` block is present, the bridge also exposes `agent_t3_projects` and `agent_t3_spawn`. This is a **bridge-side T3 route**, not the T3 template and not a T3 Tots feature:
+
+- `agent_t3_projects` reads `t3_project_list` and returns exact `id`/`title` pairs.
+- `agent_t3_spawn` validates the exact project, provider and model against the live T3 catalog, then calls `t3_thread_launch`.
+- The default runtime mode is `approval-required`. A caller must explicitly ask for `full-access`.
+- The default workspace is the project root. An optional `worktreeBase` selects T3's own new-worktree strategy.
+- A stable `requestId` is persisted before launch. T3's launch has no idempotency key, so an unconfirmed launch is never replayed. `T3_SPAWN_UNCERTAIN` means inspect T3 threads first.
+- This route does not create a bridge worktree, does not run `agent_start`, and does not fall back to a coding CLI. Use it only when the user wants a native T3 thread; use the CLI route for a managed bridge session.
 
 ## Bot instruction template
 

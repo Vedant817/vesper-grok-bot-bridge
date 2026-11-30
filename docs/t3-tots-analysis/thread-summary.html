@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T3 Tots vs Vesper — summary</title>
+<style>
+  :root{color-scheme:light dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:transparent;color:var(--foreground);font-family:var(--font-sans);font-size:13px;line-height:1.45}
+  .wrap{display:grid;gap:10px;width:100%;max-width:100%}
+  .top{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .panel{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px}
+  .label{font-family:var(--font-mono);font-size:10px;color:var(--muted-foreground);margin:0 0 8px}
+  h3{font-size:13px;line-height:1.2;margin:0 0 7px;letter-spacing:-.01em}
+  ul{margin:0;padding-left:15px;font-size:12px}
+  li{margin:4px 0}
+  li b{font-weight:600}
+  .map{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px}
+  .map-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin-bottom:8px}
+  .map-head .label{margin:0}
+  .map-head span:last-child{font-family:var(--font-mono);font-size:10px;color:var(--muted-foreground)}
+  .grid{display:grid;grid-template-columns:62px repeat(3,minmax(0,1fr));gap:4px}
+  .h{font-family:var(--font-mono);font-size:9px;color:var(--muted-foreground);text-align:center;padding:3px 2px}
+  .a{font-family:var(--font-mono);font-size:9px;color:var(--muted-foreground);display:flex;align-items:center;padding:2px}
+  .cell{min-height:54px;padding:4px;border:1px solid var(--border);border-top:3px solid var(--border);border-radius:calc(var(--radius) - 3px);background:var(--secondary)}
+  .cell.high{border-top-color:var(--destructive)}
+  .cell.med{border-top-color:var(--warning)}
+  .cell.low{border-top-color:var(--success)}
+  .chip{display:inline-block;font-family:var(--font-mono);font-size:9px;padding:2px 4px;margin:2px 2px 0 0;border:1px solid var(--border);border-radius:4px;background:var(--background);color:var(--foreground);white-space:nowrap}
+  .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:var(--font-mono);font-size:9px;color:var(--muted-foreground);padding:0 2px}
+  @media (max-width:560px){.top{grid-template-columns:1fr}.grid{grid-template-columns:46px repeat(3,minmax(0,1fr))}.cell{min-height:62px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <section class="panel">
+      <p class="label">T3 Tots leads</p>
+      <h3>Product-facing reliability</h3>
+      <ul>
+        <li><b>Context budget.</b> 2,180-char event routine; 48k → 2k history; size tests.</li>
+        <li><b>Named uncertainty.</b> <code>WRITE_STATE: none / unknown / sent</code>; one status table.</li>
+        <li><b>Consent.</b> Exact request id + <code>--user-approved</code>; never auto-accept.</li>
+        <li><b>Delivery.</b> Outbox, catch-up, 429 pause, batches, per-bot queues.</li>
+        <li><b>Lifecycle.</b> launchd, systemd, Task Scheduler; Homebrew-safe Node.</li>
+        <li><b>Prompt QA.</b> Skill sizes, headings, safety sentences, forbidden phrases.</li>
+      </ul>
+    </section>
+    <section class="panel">
+      <p class="label">Vesper leads</p>
+      <h3>Proof and trust boundaries</h3>
+      <ul>
+        <li><b>Verification.</b> Detached worktrees, owner verifier, current passing evidence.</li>
+        <li><b>Protocols.</b> Official MCP SDK plus ACP, Codex and Claude contracts.</li>
+        <li><b>Remote edge.</b> HTTPS, Host, Origin, OAuth resource, scope, expiry, session caps.</li>
+        <li><b>Redaction.</b> One <code>Redactor</code> across the bridge; T3 Tots forgot one tool.</li>
+        <li><b>Receipts.</b> Prepared/complete/rejected fingerprints; no uncertain replay.</li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="map">
+    <div class="map-head"><p class="label">Risk map</p><span>position is a judgment</span></div>
+    <div class="grid" role="table" aria-label="Risk map of T3 Tots findings">
+      <div class="h"></div><div class="h">Low</div><div class="h">Medium</div><div class="h">High</div>
+      <div class="a">High</div>
+      <div class="cell high"><span class="chip">T3-05</span><span class="chip">T3-08</span></div>
+      <div class="cell high"><span class="chip">T3-01</span><span class="chip">T3-02</span><span class="chip">T3-07</span></div>
+      <div class="cell high"><span class="chip">T3-06</span><span class="chip">T3-09</span></div>
+      <div class="a">Medium</div>
+      <div class="cell med"><span class="chip">T3-18</span></div>
+      <div class="cell med"><span class="chip">T3-03</span><span class="chip">T3-04</span><span class="chip">T3-10</span></div>
+      <div class="cell med"><span class="chip">T3-19</span></div>
+      <div class="a">Low</div>
+      <div class="cell low"><span class="chip">T3-12</span><span class="chip">T3-13</span><span class="chip">T3-14</span></div>
+      <div class="cell low"><span class="chip">T3-11</span><span class="chip">T3-15</span><span class="chip">T3-16</span></div>
+      <div class="cell low"><span class="chip">T3-17</span><span class="chip">T3-20</span></div>
+    </div>
+  </section>
+
+  <div class="foot"><span>20 findings · 5 reproduced by probe · 206 Node tests</span><span>full docs: docs/t3-tots-analysis</span></div>
+</div>
+</body>
+</html>

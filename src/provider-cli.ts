@@ -16,7 +16,7 @@ export function parseProviderOptions(args: string[]) {
   const values: Record<string, string> = {};
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
-    if (!['--home', '--id', '--command', '--args', '--models', '--auth-method'].includes(flag) || Object.hasOwn(values, flag)) throw new Error('Unknown or duplicate provider option');
+    if (!['--home', '--id', '--command', '--args', '--models', '--auth-method', '--acp-version'].includes(flag) || Object.hasOwn(values, flag)) throw new Error('Unknown or duplicate provider option');
     const value = args[++i];
     if (!value || value.startsWith('--')) throw new Error(`Missing value for ${flag}`);
     values[flag] = value;
@@ -36,12 +36,12 @@ async function atomicOwner(file: string, value: string): Promise<void> {
 export async function providerCli(args: string[]): Promise<boolean> {
   if (args[0] !== 'provider') return false;
   const action = args[1];
-  if (!['add', 'list'].includes(action)) throw new Error('Usage: provider add --id <id> --command <absolute native executable> --args <JSON array> [--models <JSON array>] [--auth-method <advertised id>] [--home <absolute folder>] | provider list [--home <absolute folder>]');
+  if (!['add', 'list'].includes(action)) throw new Error('Usage: provider add --id <id> --command <absolute native executable> --args <JSON array> [--models <JSON array>] [--auth-method <advertised id>] [--acp-version 1|2] [--home <absolute folder>] | provider list [--home <absolute folder>]');
   const options = parseProviderOptions(args.slice(2)), paths = managedPaths(options['--home']);
   if (action === 'list') {
     if (Object.keys(options).some(key => key !== '--home')) throw new Error('provider list accepts only --home');
     const owner = bridgeOwnerSchema.parse(JSON.parse(await readFile(paths.config, 'utf8')));
-    console.log(JSON.stringify(Object.entries(owner.providers).map(([id, provider]) => ({ id, protocol: provider.protocol ?? 'native-default', models: provider.models ?? [], authentication: 'not_checked' })), null, 2));
+    console.log(JSON.stringify(Object.entries(owner.providers).map(([id, provider]) => ({ id, protocol: provider.protocol ?? 'native-default', ...(provider.acpVersion ? { acpVersion: provider.acpVersion } : {}), models: provider.models ?? [], authentication: 'not_checked' })), null, 2));
     return true;
   }
   const id = safeId.parse(options['--id']), command = options['--command'];
@@ -50,9 +50,10 @@ export async function providerCli(args: string[]): Promise<boolean> {
   const argv = strings.parse(JSON.parse(options['--args']));
   const models = options['--models'] === undefined ? undefined : strings.parse(JSON.parse(options['--models']));
   const authMethodId = options['--auth-method'] === undefined ? undefined : z.string().min(1).max(200).parse(options['--auth-method']);
+  const acpVersion = options['--acp-version'] === undefined ? undefined : z.union([z.literal('1'), z.literal('2')]).transform(value => Number(value) as 1 | 2).parse(options['--acp-version']);
   const launch = await resolveExecutable(command);
   if (!launch || launch.args.length) throw new Error('Native executable is unavailable');
-  const provider = { executable: launch.executable, args: argv, protocol: 'acp' as const, ...(models ? { models } : {}), ...(authMethodId ? { authMethodId } : {}) };
+  const provider = { executable: launch.executable, args: argv, protocol: 'acp' as const, ...(models ? { models } : {}), ...(authMethodId ? { authMethodId } : {}), ...(acpVersion ? { acpVersion } : {}) };
   const lock = await acquireSetupLock(join(paths.home, 'setup.lock'));
   try {
     const previous = await readFile(paths.config, 'utf8');
@@ -68,7 +69,7 @@ export async function providerCli(args: string[]): Promise<boolean> {
     const next = { ...(raw as Record<string, unknown>), providers: { ...owner.providers, [id]: provider } };
     bridgeOwnerSchema.parse(next);
     let metadata;
-    try { metadata = await probeAcp(() => new StdioWire(launch.executable, argv, paths.home)); }
+    try { metadata = await probeAcp(() => new StdioWire(launch.executable, argv, paths.home), 30000, acpVersion ?? 1); }
     catch { throw new Error('ACP initialize-only probe failed; configuration was preserved'); }
     if (authMethodId && !metadata.authMethods.some(method => method.id === authMethodId)) throw new Error('Requested authentication method was not advertised by the ACP agent');
     // Never stop or restart a daemon behind a session controller. Recheck after
@@ -79,6 +80,6 @@ export async function providerCli(args: string[]): Promise<boolean> {
       await atomicOwner(paths.config, previous);
       throw new Error('Provider publication failed; previous configuration restored');
     }
-    console.log(JSON.stringify({ id, enrolled: true, protocol: 'acp', authentication: 'not_checked', daemonRestarted: false })); return true;
+    console.log(JSON.stringify({ id, enrolled: true, protocol: 'acp', ...(acpVersion ? { acpVersion } : {}), authentication: 'not_checked', daemonRestarted: false })); return true;
   } finally { await lock.release(); }
 }

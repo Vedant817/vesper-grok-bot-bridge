@@ -4,6 +4,27 @@ import { realpath } from 'node:fs/promises';
 import type { Worker, WorkerEvent } from '../contracts.js';
 import { git } from '../worktree.js';
 import { t3Thread, type ToolCaller } from './mcp.js';
+import { clip } from '../text.js';
+import { Redactor } from '../safety.js';
+
+/** T3 completion items can be large; keep a bounded, line-oriented summary. */
+function summarizeT3Items(rawItems: unknown, redactor: Redactor, maxChars = 12000): string {
+  // Redact whole values before either budget can split an exact owner secret.
+  const items: unknown = JSON.parse(redactor.json(rawItems ?? []));
+  if (!Array.isArray(items)) return clip(JSON.stringify(items ?? []), maxChars);
+  const lines = items.map((item: any) => {
+    const kind = String(item?.type ?? item?.role ?? 'item');
+    const text = String(item?.text ?? item?.content ?? item?.message?.text ?? '');
+    return `${kind}: ${clip(text, 2000)}`;
+  });
+  let output = '', omitted = 0;
+  for (let index = 0; index < lines.length; index++) {
+    const footerBudget = index < lines.length - 1 ? `\n[${lines.length} item(s) omitted by bridge payload budget]`.length : 0;
+    if (output.length + lines[index].length + 1 + footerBudget > maxChars) { omitted = lines.length - index; break; }
+    output += `${output ? '\n' : ''}${lines[index]}`;
+  }
+  return omitted ? `${output}\n[${omitted} item(s) omitted by bridge payload budget]` : output;
+}
 
 /** T3 pending-request tools expose questions, not runtime approvals. */
 export class T3Worker implements Worker {
@@ -13,7 +34,7 @@ export class T3Worker implements Worker {
   private events: WorkerEvent[] = [];
   private terminal = false;
   private stopped = false;
-  constructor(private readonly mcp: ToolCaller, private readonly projectId: string, private readonly title = 'Supervised task', private readonly selection?: { instanceId: string; model: string; resumeId?: string }) {}
+  constructor(private readonly mcp: ToolCaller, private readonly projectId: string, private readonly title = 'Supervised task', private readonly selection?: { instanceId: string; model: string; resumeId?: string }, private readonly redactor = new Redactor()) {}
   get nativeSessionId(): string | undefined { return this.thread; }
   async start(cwd: string, task: string): Promise<void> {
     const branch = await git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']).catch(() => '');
@@ -26,10 +47,12 @@ export class T3Worker implements Worker {
     }
     const result = t3Thread.parse(await this.mcp.call('t3_thread_launch', { projectId: this.projectId, title: this.title, message: task, ...(this.selection ? { modelSelection: { instanceId: this.selection.instanceId, model: this.selection.model } } : {}), runtimeMode: 'approval-required', workspaceStrategy: { type: 'existing_worktree', worktreePath: cwd, ...(branch ? { branch } : {}) } }));
     this.thread = result.threadId; this.run = result.runId;
+    if (result.projectId && result.projectId !== this.projectId) { await this.cancel(); throw new Error('T3 did not confirm the requested project'); }
     if (this.selection && (result.modelSelection?.instanceId !== this.selection.instanceId || result.modelSelection?.model !== this.selection.model)) { await this.cancel(); throw new Error('T3 did not confirm requested provider and model'); }
     for (let attempt = 0; attempt < 40 && !this.stopped; attempt++) {
       const state = await this.mcp.call('t3_thread_read', { threadId: this.thread, limit: 1 });
       if (state.thread?.worktreePath) {
+        if ((state.thread.projectId ?? result.projectId) !== this.projectId) { await this.cancel(); throw new Error('T3 did not confirm the requested project'); }
         if (await realpath(state.thread.worktreePath) === await realpath(cwd)) return;
         await this.cancel(); throw new Error('T3 workspace binding mismatch');
       }
@@ -66,7 +89,7 @@ export class T3Worker implements Worker {
       if (state.status === 'completed' && !this.terminal) {
         this.terminal = true;
         const read = await this.mcp.call('t3_thread_read', { threadId: this.thread, limit: 20, maxCharsPerItem: 3000 }, signal);
-        return { type: 'completed', summary: JSON.stringify(read.items) };
+        return { type: 'completed', summary: summarizeT3Items(read.items, this.redactor) };
       }
       if (['failed', 'cancelled', 'interrupted', 'rolled_back'].includes(state.status)) return { type: 'failed', error: `T3 ${state.status}` };
       await delay(100, undefined, { signal });

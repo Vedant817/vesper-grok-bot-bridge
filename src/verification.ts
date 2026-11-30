@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { childEnvironment } from './rpc.js';
 import { Redactor, RedactedRecords } from './safety.js';
-import type { Verification } from './supervisor.js';
+import type { Verification } from './contracts.js';
 
 /** Owner-configured verifier only. Workers/models never choose this command. */
 export function verifier(executable: string, args: string[], redactor: Redactor, env?: Record<string, string>) {

@@ -8,11 +8,14 @@ Grok Bot's command MCP connectors execute on its cloud computer, according to th
 
 ## Install once
 
-Requires Node.js 22+, Git and a supported installed CLI. Build the package as described in [distribution](DISTRIBUTION.md), install it, then enroll a trusted repository with its real verifier:
+New to terminal commands? Start with [community setup](GETTING_STARTED.md). No Vesper clone or build is required.
+
+Requires Node.js 22+, npm, Git and a supported authenticated CLI. Install the published package, then enroll your own Git project with its real verifier:
 
 ```powershell
-npm install -g ./grok-bot-mcp-agent-0.1.0.tgz
-grok-agent-bridge setup --repository C:/Code/my-project
+npm install -g grok-bot-mcp-agent@0.1.2
+grok-agent-bridge setup --repository "C:/Code/my-project"
+grok-agent-bridge doctor
 grok-agent-bridge provider list
 ```
 

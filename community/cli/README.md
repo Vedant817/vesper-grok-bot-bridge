@@ -2,7 +2,9 @@
 
 This is the publisher source for the Vesper — CLI, paired with the separately installed `grok-bot-mcp-agent` CLI/MCP runtime. Ordinary recipients add a published Bot through Grok Bot Marketplace or a genuine shared link, then install the runtime. The source kit is optional for them; it is not a native import file or an approved marketplace listing. See [the two-template index](../README.md) for the separate T3 profile.
 
-## Prepare the Bot
+For recipients: add [Vesper — CLI](https://x.ai/bot/BuUvKwDGbSoqwNvNDreQk), then follow [community setup](../../docs/GETTING_STARTED.md). No clone or source kit is required.
+
+## Prepare the Bot (publishers)
 
 1. Create a fresh Bot in Grok Bot. Use [PROFILE.md](PROFILE.md) for its name and description. Do not duplicate a Bot containing private memories, company skills, routines or accounts.
 2. Give it the [supervisor instructions](../../docs/GROK_BOT_INSTRUCTIONS.md). The optional [creation prompt](CREATE_BOT_PROMPT.md) describes the same clean draft. Confirm the instructions were retained in its profile or an included skill; a chat message alone is not proof that a shared template contains them.
@@ -17,7 +19,7 @@ A fresh Bot can still see account-shared tools. In the preparation check, a new 
 ## What a recipient installs
 
 1. Add the reviewed Bot through its actual template link, or create it manually from this kit.
-2. Download the separate `grok-bot-mcp-agent-VERSION.tgz` runtime and its checksum from the same trusted release. Node.js 22+, npm, Git and a supported coding CLI are prerequisites.
+2. Install `npm install -g grok-bot-mcp-agent@0.1.2`, or use a trusted publisher runtime archive and checksum. Node.js 22+, npm, Git and a supported coding CLI are prerequisites.
 3. Follow [standalone setup](../../docs/STANDALONE.md): install the runtime, enroll a Git repository and verifier, enroll the exact ACP executable/model, expose the authenticated HTTPS gateway at an owner-controlled URL, and approve its OAuth enrollment locally.
 4. Tell the Bot which connector to use and supply your own repository, provider and exact model. Never send credentials in chat. Importing the Bot does not install local software, copy the creator's credentials, expose localhost, or authorize provider accounts.
 5. Run [ACCEPTANCE.md](ACCEPTANCE.md) before delegating real coding work.

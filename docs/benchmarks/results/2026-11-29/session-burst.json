@@ -1,0 +1,53 @@
+{
+  "environment": {
+    "node": "v22.23.3",
+    "platform": "win32",
+    "sessions": 6,
+    "concurrency": 6
+  },
+  "results": [
+    {
+      "index": 0,
+      "startMs": 254.01779999999962,
+      "cancelMs": 27.14260000000013,
+      "status": "cancelled"
+    },
+    {
+      "index": 1,
+      "startMs": 481.2138,
+      "cancelMs": 29.920799999999872,
+      "status": "cancelled"
+    },
+    {
+      "index": 2,
+      "startMs": 707.6136000000001,
+      "cancelMs": 22.2808,
+      "status": "cancelled"
+    },
+    {
+      "index": 3,
+      "startMs": 938.4650000000001,
+      "cancelMs": 27.263100000000122,
+      "status": "cancelled"
+    },
+    {
+      "index": 4,
+      "startMs": 1154,
+      "cancelMs": 25.136199999999917,
+      "status": "cancelled"
+    },
+    {
+      "index": 5,
+      "startMs": 1370.7347,
+      "cancelMs": 15.81880000000001,
+      "status": "cancelled"
+    }
+  ],
+  "summary": {
+    "start_avg_ms": 817.6741499999999,
+    "start_p50_ms": 707.6136000000001,
+    "start_p95_ms": 1370.7347,
+    "cancel_avg_ms": 24.593716666666676,
+    "cancel_p95_ms": 29.920799999999872
+  }
+}

@@ -2,13 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   mkdir,
-  open,
   realpath,
-  readFile,
-  readdir,
-  rename,
-  rmdir,
-  unlink,
 } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import {
@@ -29,9 +23,27 @@ import {
 } from "../safety.js";
 import { changes, createWorktree, git, verifyWorktree } from "../worktree.js";
 import { verifier } from "../verification.js";
-import { bridgeConfigSchema, type BridgeConfig } from "./config.js";
+import {
+  bridgeConfigSchema,
+  type BridgeConfig,
+} from "./config.js";
 import type { Provider } from "./provider.js";
-import type { Evidence, SessionSnapshot, StartSession } from "./types.js";
+import type { Evidence, SessionSnapshot, StartSession, BridgeEvent } from "./types.js";
+import { SessionStore } from "./session-store.js";
+import {
+  boundEvents,
+  capArray,
+  clip,
+  compactEvent,
+  compactPending,
+  compactSession,
+  compactSessionView,
+  jsonBytes,
+  PAYLOAD_LIMITS,
+  type CatalogDetail,
+  type ReadBudget,
+  type ReadDetail,
+} from "../payload.js";
 
 interface Live {
   snapshot: SessionSnapshot;
@@ -49,6 +61,20 @@ const bounded = (value: string, label: string, limit = 16000) => {
     throw new Error(`Invalid ${label}`);
 };
 
+type EventPage = {
+  events: BridgeEvent[];
+  earliestCursor: number;
+  truncated: boolean;
+  hasMore?: boolean;
+  nextCursor?: number;
+  payloadBytes?: number;
+  clippedEvents?: number;
+  pendingClipped?: boolean;
+  pendingTruncated?: boolean;
+};
+type FullRead = SessionSnapshot & EventPage;
+type SummaryRead = ReturnType<typeof compactSessionView> & EventPage;
+
 /** Local owner chooses roots, executables, and verification. The MCP caller supplies decisions, never executable configuration. */
 export class BridgeService {
   private readonly sessions = new Map<string, Live>();
@@ -56,11 +82,11 @@ export class BridgeService {
   private closed = false;
   private mutationGuard?: () => void;
   private readonly dispatchContext = new AsyncLocalStorage<boolean>();
-  private readonly ownerToken = randomUUID();
   private constructor(
     private config: ReturnType<typeof bridgeConfigSchema.parse>,
     private providers: Provider[],
     private redactor: Redactor,
+    private readonly store: SessionStore,
   ) {}
   static async create(
     input: BridgeConfig,
@@ -132,35 +158,13 @@ export class BridgeService {
     }
     if (new Set(providers.map((p) => p.id)).size !== providers.length)
       throw new Error("Duplicate provider IDs");
-    const service = new BridgeService(config, providers, redactor);
-    await service.acquireOwner();
+    const { store, snapshots } = await SessionStore.open(
+      config.stateDirectory,
+      redactor,
+    );
+    const service = new BridgeService(config, providers, redactor, store);
     try {
-      await mkdir(join(config.stateDirectory, "sessions"), { recursive: true });
-      await mkdir(join(config.stateDirectory, "worktrees"), {
-        recursive: true,
-      });
-      for (const name of await readdir(
-        join(config.stateDirectory, "sessions"),
-      )) {
-        if (!/^[a-f0-9-]{36}\.json$/.test(name)) continue;
-        const snapshot = JSON.parse(
-          await readFile(join(config.stateDirectory, "sessions", name), "utf8"),
-        ) as SessionSnapshot;
-        if (
-          snapshot.id + ".json" !== name ||
-          !Array.isArray(snapshot.events) ||
-          !Array.isArray(snapshot.pending)
-        )
-          throw new Error("Invalid persisted bridge session");
-        if (
-          ["starting", "running", "awaiting_input"].includes(snapshot.status)
-        ) {
-          snapshot.status = "interrupted";
-          snapshot.pending = [];
-          snapshot.error =
-            "Bridge restarted; reconnect explicitly with resume. Old approval requests are invalid.";
-        }
-        snapshot.pending = snapshot.pending.map(annotatePending);
+      for (const snapshot of snapshots) {
         service.sessions.set(snapshot.id, {
           snapshot,
           abort: new AbortController(),
@@ -168,34 +172,52 @@ export class BridgeService {
           records: new RedactedRecords(redactor),
           received: snapshot.cursor,
         });
-        if (snapshot.status === "interrupted")
-          await service.persist(service.sessions.get(snapshot.id)!);
       }
       return service;
     } catch (error) {
-      await service.releaseOwner();
+      await store.close();
       throw error;
     }
   }
-  discover() {
+  discover(detail: CatalogDetail = "full") {
+    // Exact owner secrets must be removed before truncation can split them.
+    const providers = this.providers.map(({ create: _create, ...metadata }) => this.clean(metadata));
     return this.clean(
-      this.providers.map(
-        ({ id, label, models, available, reason, protocol, acp }) => ({
+      providers.map(
+        ({ id, label, models, available, reason, protocol, acp, acpVersion }) => ({
           id,
-          label,
-          models,
+          label: clip(label, PAYLOAD_LIMITS.catalogLabelChars),
+          models: detail === "full" ? models : capArray(models, PAYLOAD_LIMITS.catalogModelsPerProvider),
           available,
-          reason,
+          ...(reason ? { reason: clip(reason, PAYLOAD_LIMITS.catalogReasonChars) } : {}),
           ...(protocol ? { protocol } : {}),
-          ...(acp ? { acp } : {}),
-          imports: this.config.imports
-            .filter((i) => i.provider === id)
-            .map((i) => ({
-              id: i.id,
-              nativeId: i.nativeId,
-              model: i.model,
-              directory: i.directory,
-            })),
+          ...(acpVersion ? { acpVersion } : {}),
+          ...(acp
+            ? {
+                acp:
+                  detail === "full"
+                    ? acp
+                    : {
+                        protocolVersion: acp.protocolVersion,
+                        authentication: acp.authentication,
+                        capabilities: acp.capabilities,
+                        ...(acp.agentInfo?.name ? { agentInfo: { name: clip(acp.agentInfo.name, PAYLOAD_LIMITS.catalogLabelChars) } } : {}),
+                        authMethods: capArray(acp.authMethods, PAYLOAD_LIMITS.catalogAcpAuthMethods).map(method => ({
+                          id: clip(method.id, PAYLOAD_LIMITS.identifierChars),
+                          ...(method.name ? { name: clip(method.name, PAYLOAD_LIMITS.catalogLabelChars) } : {}),
+                        })),
+                      },
+              }
+            : {}),
+          imports: capArray(
+            this.clean(this.config.imports.filter((i) => i.provider === id)),
+            PAYLOAD_LIMITS.catalogImportsPerProvider,
+          ).map((i) => ({
+            id: i.id,
+            nativeId: clip(i.nativeId, PAYLOAD_LIMITS.identifierChars),
+            model: clip(i.model, PAYLOAD_LIMITS.modelChars),
+            directory: clip(i.directory, 4096),
+          })),
         }),
       ),
     );
@@ -211,16 +233,92 @@ export class BridgeService {
   list() {
     return [...this.sessions.values()].map((l) => this.public(l.snapshot));
   }
-  read(id: string, cursor = 0) {
+  /** Compact list for host payloads; internal routing keeps list() and its fingerprints. */
+  listSummaries() {
+    return this.clean([...this.sessions.values()].map((l) => compactSession(l.snapshot)));
+  }
+  read(id: string, cursor = 0, budget?: ReadBudget): FullRead {
+    return this.readView(id, cursor, budget, "full");
+  }
+  /** Network view: compact by default; detail:full preserves the local snapshot fields. */
+  readView(id: string, cursor: number | undefined, budget: ReadBudget | undefined, detail: "full"): FullRead;
+  readView(id: string, cursor?: number, budget?: ReadBudget, detail?: "summary"): SummaryRead;
+  readView(id: string, cursor: number | undefined, budget: ReadBudget | undefined, detail: ReadDetail): FullRead | SummaryRead;
+  readView(id: string, cursor = 0, budget?: ReadBudget, detail: ReadDetail = "summary"): FullRead | SummaryRead {
     if (!Number.isSafeInteger(cursor) || cursor < 0)
       throw new Error("Invalid cursor");
     const s = this.get(id).snapshot;
-    return this.clean({
-      ...s,
-      events: s.events.filter((e) => e.cursor > cursor),
+    // Omit full tool payloads before a byte-budget fallback can change their type.
+    const visibleEvents = detail === "summary"
+      ? s.events.map(event => ({ ...event, event: compactEvent(event.event) }))
+      : s.events;
+    let header: Record<string, unknown>;
+    let bounded: ReturnType<typeof boundEvents> | undefined;
+    if (detail === "full") {
+      header = s as unknown as Record<string, unknown>;
+      bounded = budget ? boundEvents(visibleEvents, cursor, budget) : undefined;
+    } else {
+      const summaryHeader = compactSessionView(s);
+      if (budget) {
+        const maxChars = Math.max(1000, Math.min(budget.maxChars, 64000));
+        const earliestCursor = s.events[0]?.cursor ?? s.cursor + 1;
+        const baseOverhead = jsonBytes({
+          ...summaryHeader,
+          pending: [],
+          pendingClipped: true,
+          pendingTruncated: true,
+          events: [],
+          earliestCursor,
+          truncated: false,
+          hasMore: true,
+          nextCursor: s.cursor + 1,
+          payloadBytes: maxChars,
+          clippedEvents: 1,
+        }) - 2;
+        const pendingBudget = Math.max(64, maxChars - baseOverhead - 256);
+        const compactedPending = compactPending(summaryHeader.pending, pendingBudget);
+        const fullHeader = {
+          ...summaryHeader,
+          pending: compactedPending.pending,
+          ...(compactedPending.clipped ? { pendingClipped: true } : {}),
+          ...(compactedPending.truncated ? { pendingTruncated: true } : {}),
+        };
+        const reserveBytes = jsonBytes({
+          ...fullHeader,
+          events: [],
+          earliestCursor,
+          truncated: false,
+          hasMore: true,
+          nextCursor: s.cursor + 1,
+          payloadBytes: maxChars,
+          clippedEvents: 1,
+        }) - 2;
+        header = fullHeader;
+        bounded = boundEvents(visibleEvents, cursor, { ...budget, reserveBytes });
+      } else {
+        header = summaryHeader;
+      }
+    }
+    const events = bounded?.events ?? visibleEvents.filter((e) => e.cursor > cursor);
+    const page: Record<string, unknown> = {
+      ...header,
+      events,
       earliestCursor: s.events[0]?.cursor ?? s.cursor + 1,
-      truncated: cursor < (s.events[0]?.cursor ?? 1) - 1,
-    });
+      truncated: bounded?.truncated ?? cursor < (s.events[0]?.cursor ?? 1) - 1,
+      ...(bounded
+        ? {
+            hasMore: bounded.hasMore,
+            nextCursor: bounded.nextCursor,
+            payloadBytes: bounded.bytes,
+            clippedEvents: bounded.clippedEvents,
+          }
+        : {}),
+    };
+    const cleaned = this.clean(page);
+    if (detail === "summary" && bounded) {
+      (cleaned as { payloadBytes: number }).payloadBytes = jsonBytes(cleaned);
+    }
+    return cleaned as FullRead | SummaryRead;
   }
   monitor(options: { stallAfterMs?: number } = {}) {
     const stallAfterMs = options.stallAfterMs ?? this.config.stallAfterMs;
@@ -241,13 +339,15 @@ export class BridgeService {
     afterCursor = 0,
     timeoutMs = 30000,
     signal?: AbortSignal,
+    budget?: ReadBudget,
+    detail: ReadDetail = "summary",
   ) {
     if (!Number.isFinite(timeoutMs) || timeoutMs < 0)
       throw new Error("Invalid timeoutMs");
     const deadline = performance.now() + Math.min(timeoutMs, 30000);
     while (true) {
       signal?.throwIfAborted();
-      const snapshot = this.read(id, afterCursor);
+      const snapshot = this.readView(id, afterCursor, budget, detail);
       if (
         snapshot.events.length ||
         snapshot.pending.length ||
@@ -339,7 +439,7 @@ export class BridgeService {
       try {
         if (live.abort.signal.aborted || this.closed)
           return this.public(snapshot);
-        const worker = await provider.create({ model: input.model });
+        const worker = await provider.create({ model: input.model, redactor: this.redactor });
         if (live.abort.signal.aborted || this.closed) {
           await worker.close();
           return this.public(snapshot);
@@ -441,6 +541,7 @@ export class BridgeService {
         const worker = provider.create({
           model: imported.model,
           resumeId: imported.nativeId,
+          redactor: this.redactor,
         });
         live.worker = worker;
         await worker.start(cwd, task);
@@ -600,6 +701,7 @@ export class BridgeService {
       worker = await this.provider(s.provider, s.model).create({
         model: s.model,
         resumeId: s.nativeId,
+        redactor: this.redactor,
       });
     } catch {
       throw new InstructionNotSubmittedError(
@@ -747,7 +849,7 @@ export class BridgeService {
         }),
       ),
     );
-    await this.releaseOwner();
+    await this.store.close();
   }
   private pump(l: Live) {
     const signal = l.abort.signal;
@@ -880,6 +982,17 @@ export class BridgeService {
     const safe = this.clean(event);
     if (safe.type === "output") safe.text = safe.text.slice(0, 16000);
     if (safe.type === "completed") safe.summary = safe.summary.slice(0, 16000);
+    if (safe.type === "tool_call") {
+      safe.name = safe.name.slice(0, 200);
+      safe.kind = safe.kind?.slice(0, 80);
+      safe.args = safe.args?.slice(0, 2000);
+      safe.result = safe.result?.slice(0, 4000);
+      safe.locations = safe.locations?.slice(0, 50).map(location => ({ path: location.path.slice(0, 4096), ...(location.line !== undefined ? { line: location.line } : {}) }));
+    }
+    if (safe.type === "plan") safe.entries = safe.entries.slice(0, 50).map(entry => ({ ...entry, content: entry.content.slice(0, 1000), status: entry.status?.slice(0, 40), priority: entry.priority?.slice(0, 40) }));
+    if (safe.type === "notice") { safe.title = safe.title.slice(0, 200); safe.description = safe.description?.slice(0, 1000); }
+    if (safe.type === "commands") safe.commands = safe.commands.slice(0, 100).map(command => ({ name: command.name.slice(0, 100), description: command.description?.slice(0, 240) }));
+    if (safe.type === "mode") safe.currentModeId = safe.currentModeId.slice(0, 100);
     l.snapshot.events.push({
       cursor: ++l.snapshot.cursor,
       event: safe,
@@ -953,68 +1066,7 @@ export class BridgeService {
       error instanceof Error ? error.message : String(error),
     );
   }
-  private async acquireOwner() {
-    const path = join(this.config.stateDirectory, "owner.json");
-    const guard = join(this.config.stateDirectory, "owner-acquisition");
-    try {
-      await mkdir(guard);
-    } catch {
-      throw new Error("Bridge state owner acquisition already in progress");
-    }
-    try {
-      try {
-        const previous = JSON.parse(await readFile(path, "utf8")) as {
-          pid: number;
-        };
-        let alive = true;
-        try {
-          process.kill(previous.pid, 0);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ESRCH") alive = false;
-        }
-        if (alive)
-          throw new Error("Bridge state directory already has a live owner");
-        await unlink(path);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      }
-      const handle = await open(path, "wx", 0o600);
-      try {
-        await handle.writeFile(
-          JSON.stringify({ pid: process.pid, token: this.ownerToken }),
-        );
-      } finally {
-        await handle.close();
-      }
-    } finally {
-      await rmdir(guard);
-    }
-  }
-  private async releaseOwner() {
-    const path = join(this.config.stateDirectory, "owner.json");
-    const owner = JSON.parse(await readFile(path, "utf8")) as { token: string };
-    if (owner.token === this.ownerToken) await unlink(path);
-  }
   private async persist(l: Live) {
-    const now = new Date().toISOString();
-    if (l.snapshot.status === "starting" && !l.snapshot.cursor) {
-      l.snapshot.createdAt ??= now;
-      l.snapshot.lastActivityAt ??= now;
-    }
-    l.snapshot.updatedAt = now;
-    const target = join(
-      this.config.stateDirectory,
-      "sessions",
-      l.snapshot.id + ".json",
-    );
-    const temporary = target + "." + randomUUID() + ".tmp";
-    const handle = await open(temporary, "wx", 0o600);
-    try {
-      await handle.writeFile(this.redactor.json(l.snapshot));
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    await rename(temporary, target);
+    await this.store.save(l.snapshot);
   }
 }

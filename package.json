@@ -19,6 +19,9 @@
     "dist",
     "README.md",
     "CONTRIBUTING.md",
+    "CONTEXT.md",
+    "MODULES.yaml",
+    "UPSTREAM.yaml",
     "docs",
     "community",
     "examples",
@@ -33,8 +36,15 @@
     "dev": "tsx watch src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:package": "node scripts/test-package-install.mjs",
+    "arch:check": "node scripts/check-architecture.mjs",
     "lint": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "check": "npm run lint && npm test && npm run build",
+    "check": "npm run lint && npm run arch:check && npm test && npm run build",
+    "bench": "node bench/run.mjs",
+    "bench:session": "node bench/session.mjs",
+    "bench:payload": "node bench/read-payload.mjs",
+    "conformance:providers": "node bench/provider-conformance.mjs",
+    "connection:lab": "node bench/connection-lab.mjs",
     "start": "node dist/index.js",
     "prepack": "npm run build && node scripts/prepare-package.mjs",
     "pack:onboarding": "node scripts/package-community.mjs",
@@ -66,7 +76,8 @@
     "@types/node": "^22.20.5",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "yaml": "^2.9.1"
   },
   "optionalDependencies": {
     "node-pty": "^1.1.0"

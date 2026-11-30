@@ -4,6 +4,7 @@ import { lstat, mkdir, readFile, rename, rm, rmdir, unlink, writeFile, link } fr
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { z } from 'zod';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { bridgeApplication } from '../bridge/application.js';
 import { McpConnection } from '../adapters/mcp.js';
 import { serveHttp } from '../server.js';
@@ -18,7 +19,6 @@ import { readRemoteConfig, remoteCredentialPaths } from '../remote/config.js';
 import { serveRemote } from '../remote/http.js';
 import { startRemoteTunnel } from '../remote/tunnel.js';
 import { createRemoteOAuth } from '../remote/oauth.js';
-export { connectManaged } from './proxy.js';
 
 const receiptSchema = z.object({ url: z.string().url(), pid: z.number().int().positive(), instanceId: z.string().uuid(), startedAt: z.string().datetime() }).strict();
 export type ManagedReceipt = z.infer<typeof receiptSchema>;
@@ -203,7 +203,7 @@ export async function runManagedDaemon(paths: ManagedPaths, servicesOverride?: S
   } catch (error) { await startupError(paths, token, error); await releaseLease(); throw error; }
   let http: Awaited<ReturnType<typeof serveHttp>>;
   try { http = await serveHttp(services, token, 0); }
-  catch (error) { await services.bridge?.close(); await releaseLease(); await startupError(paths, token, error); throw error; }
+  catch (error) { await Promise.allSettled([services.bridge?.close(), services.t3?.close?.()]); await releaseLease(); await startupError(paths, token, error); throw error; }
   const receipt: ManagedReceipt = { url: http.url, pid: process.pid, instanceId: randomUUID(), startedAt: new Date().toISOString() };
   const pipe = pipePath(paths, receipt.instanceId);
   const accepted = new Set<string>(), acceptedOrder: string[] = [];
@@ -240,7 +240,7 @@ export async function runManagedDaemon(paths: ManagedPaths, servicesOverride?: S
       await remoteStartup;
       await tunnel?.close().catch(() => {});
       await remote?.close().catch(() => {});
-      await Promise.allSettled([http.close(), services!.bridge?.close(), new Promise<void>(resolve => { if (server.listening) server.close(() => resolve()); else resolve(); })]);
+      await Promise.allSettled([http.close(), services!.bridge?.close(), services!.t3?.close?.(), new Promise<void>(resolve => { if (server.listening) server.close(() => resolve()); else resolve(); })]);
       try { if ((await receiptAt(paths)).instanceId === receipt.instanceId) await unlink(paths.receipt); } catch {}
       if (process.platform !== 'win32') await unlink(pipe).catch(() => {});
       await releaseLease();
@@ -266,7 +266,7 @@ export async function runManagedDaemon(paths: ManagedPaths, servicesOverride?: S
       if (closing) return;
       const oauth = await createRemoteOAuth({ origin: config.origin, secret: remoteToken, home: paths.home });
       if (closing) return;
-      remote = await serveRemote({ origin: config.origin, token: remoteToken, oauth, createServer: () => createManagedProxy(paths), port: config.port });
+      remote = await serveRemote({ origin: config.origin, token: remoteToken, oauth, createServer: () => createManagedProxy(paths, managedConnection), port: config.port });
       if (config.tunnel && !closing) tunnel = await startRemoteTunnel(config);
       remoteState = { state: 'listening', endpoint: `${config.origin}/mcp`, tunnel: config.tunnel ? 'started' : 'external', publicReachability: 'not_checked' };
     }
@@ -372,6 +372,13 @@ export async function managedConnection(paths: ManagedPaths): Promise<McpConnect
   const state = await healthManaged(paths);
   const receipt = state.running ? state.receipt : await startManaged(paths);
   return McpConnection.connect(receipt.url + '/mcp', await readCredential(paths));
+}
+
+/** Local stdio client that survives daemon restarts by resolving a fresh daemon per request. */
+export async function connectManaged(paths: ManagedPaths) {
+  const server = createManagedProxy(paths, managedConnection);
+  await server.connect(new StdioServerTransport());
+  return server;
 }
 
 export async function callManaged(paths: ManagedPaths, tool: string, args: Record<string, unknown> = {}): Promise<unknown> {

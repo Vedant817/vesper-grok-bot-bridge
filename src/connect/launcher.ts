@@ -2,7 +2,8 @@ import { access, lstat, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { homedir } from 'node:os';
 import { resolveExecutable } from '../bridge/provider.js';
-import type { ConnectBridgeLauncher } from './connection.js';
+
+export interface ConnectBridgeLauncher { command: string; args?: string[] }
 
 /** Read T3's public desktop shim as data; never execute cmd, PowerShell, or its shell text. */
 export async function readDesktopLauncher(file: string): Promise<ConnectBridgeLauncher | undefined> {

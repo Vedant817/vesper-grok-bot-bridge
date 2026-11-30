@@ -11,7 +11,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { managedPaths } from '../src/managed/paths.js';
 import { ensureCredential, hardenHome, readCredential } from '../src/managed/credentials.js';
 import { controlPipe, ensureControlKey } from '../src/managed/control.js';
-import { daemonStatus, healthManaged, runManagedDaemon, startManaged, stopManaged } from '../src/managed/runtime.js';
+import { daemonStatus, healthManaged, managedConnection, runManagedDaemon, startManaged, stopManaged } from '../src/managed/runtime.js';
 import { createManagedProxy } from '../src/managed/proxy.js';
 import { Redactor } from '../src/safety.js';
 import { powershellEnvironment, powershellScript } from '../src/managed/powershell.js';
@@ -90,7 +90,7 @@ describe('managed private runtime and restart-safe MCP proxy', { timeout: 60000 
 
   it('keeps one MCP client connected across daemon shutdown and fresh daemon startup', async () => {
     daemon = await runManagedDaemon(paths, { repository: directory, redactor: new Redactor() });
-    const proxy = createManagedProxy(paths), client = new Client({ name: 'managed-proxy-test', version: '1' });
+    const proxy = createManagedProxy(paths, managedConnection), client = new Client({ name: 'managed-proxy-test', version: '1' });
     const [front, back] = InMemoryTransport.createLinkedPair();
     await proxy.connect(back); await client.connect(front);
     try {
@@ -222,5 +222,30 @@ describe('managed private runtime and restart-safe MCP proxy', { timeout: 60000 
       winner = await runManagedDaemon(paths, { repository: isolated, redactor: new Redactor() });
       await expect(pending).resolves.toMatchObject({ instanceId: winner.receipt.instanceId });
     } finally { await winner?.close(); await pending?.catch(() => {}); await rm(isolated, { recursive: true, force: true }); }
+  });
+
+  it('waits for services.t3.close() before releasing the daemon lease', async () => {
+    const isolated = await mkdtemp(join(tmpdir(), 'bridge-t3-drain-')), drainPaths = managedPaths(isolated);
+    await ensureCredential(drainPaths);
+    let releaseDrain!: () => void;
+    const drainGate = new Promise<void>(resolve => { releaseDrain = resolve; });
+    let closedT3 = false;
+    const t3 = { close: async () => { await drainGate; closedT3 = true; } } as any;
+    const active = await runManagedDaemon(drainPaths, { repository: directory, redactor: new Redactor(), t3 });
+    try {
+      let closingDone = false;
+      const closing = active.close().then(() => { closingDone = true; });
+      await new Promise(resolve => setTimeout(resolve, 30));
+      expect(closingDone).toBe(false);
+      await expect(access(join(drainPaths.home, 'daemon-owner.json'))).resolves.toBeUndefined();
+      releaseDrain();
+      await closing;
+      expect(closedT3).toBe(true);
+      await expect(access(join(drainPaths.home, 'daemon-owner.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      releaseDrain?.();
+      await active.close();
+      await rm(isolated, { recursive: true, force: true });
+    }
   });
 });

@@ -1,0 +1,275 @@
+version: 1
+repository: Vesper / grok-bot-mcp-agent
+reviewed: 2026-11-29
+policy: >
+  This registry distinguishes external package dependencies, protocol references,
+  adapted code and vendored code. No source-level vendored implementation was
+  identified in src/ during this audit. Where provenance cannot be established,
+  the entry is marked unresolved instead of asserting a source or license.
+integrations:
+  - id: t3-code-mcp
+    integration_type: protocol-reference
+    source:
+      repository: pingdotgg/t3code
+      revision: ab6be13d438abeace7617e8d789d59cf2e880f42
+      revision_note: Local sibling revision recorded in docs/SUPERVISION.md; remote-to-local mapping was not re-verified in this audit.
+      paths:
+        - docs/user/outside-agents.md
+        - docs/operations/connect-setup.md
+        - McpOAuth.ts
+        - AcpMcpStdioBridge.ts
+    license: unresolved
+    local:
+      modules: [t3-integration]
+      files:
+        - src/adapters/t3.ts
+        - src/bridge/t3-provider.ts
+        - src/bridge/t3-spawn.ts
+        - src/connect
+    runtime_dependencies: ['@modelcontextprotocol/sdk']
+    integration:
+      mode: independent-implementation-against-observed-contracts
+      copied_code: none identified
+      local_modifications: Local receipt, validation, redaction and lifecycle behavior.
+    compatibility_tests:
+      - tests/t3-selection.test.ts
+      - tests/t3-spawn.test.ts
+      - tests/t3-spawn-mcp.test.ts
+      - tests/connect-oauth.test.ts
+    update_strategy: Review upstream documentation and observed MCP contracts; rerun fixtures and explicit live acceptance before changing behavior.
+    last_reviewed: 2026-11-29
+    limitations: No private T3 source is copied; live T3 execution and remote OAuth are separate acceptance gates.
+
+  - id: acp-v1
+    integration_type: protocol-reference
+    source:
+      repository: agentclientprotocol.com
+      revision: v1-and-v2-preview-reviewed-2026-11-29
+      paths:
+        - protocol/v1/initialization
+        - protocol/v1/session-setup
+        - protocol/v1/prompt-turn
+        - protocol/v1/elicitation
+        - protocol/v2/overview
+        - protocol/v2/prompt-lifecycle
+        - protocol/v2/session-setup
+        - protocol/v2/migration
+    license: unresolved
+    local:
+      modules: [provider-adapters, provider-registry]
+      files:
+        - src/adapters/acp.ts
+        - src/adapters/rpc-worker.ts
+        - src/bridge/acp-discovery.ts
+    runtime_dependencies: []
+    integration:
+      mode: independent-protocol-client
+      copied_code: none identified
+      local_modifications: Explicit nonstandard question extension; strict session scoping and approval handling; v2 opt-in prompt lifecycle and upsert normalization.
+    compatibility_tests:
+      - tests/adapters.test.ts
+      - tests/acp-auth.test.ts
+      - tests/acp-v2.test.ts
+      - tests/native-sessions.test.ts
+    update_strategy: Re-read the ACP specification and migration guide; run v1 and v2 fixtures plus a real enrolled adapter.
+    last_reviewed: 2026-11-29
+    limitations: v2 is Preview; remote transports and prompt steering/queueing are not in the preview. Fixtures do not certify every ACP agent or installed release.
+
+  - id: codex-app-server
+    integration_type: protocol-reference
+    source:
+      repository: learn.chatgpt.com/docs/app-server
+      revision: docs-reviewed-2026-11-29
+      paths:
+        - app-server
+    license: unresolved
+    local:
+      modules: [provider-adapters, provider-registry]
+      files:
+        - src/adapters/codex.ts
+        - src/bridge/provider.ts
+    runtime_dependencies: []
+    integration:
+      mode: independent-protocol-client
+      copied_code: none identified
+      local_modifications: Bounded event normalization, approval policy and dimension checks.
+    compatibility_tests:
+      - tests/adapters.test.ts
+      - tests/native-sessions.test.ts
+    update_strategy: Re-check app-server docs and fixtures; run a live authenticated Codex acceptance when available.
+    last_reviewed: 2026-11-29
+    limitations: No live Codex CLI was used in the latest event-normalization checkpoint.
+
+  - id: claude-stream-json
+    integration_type: protocol-reference
+    source:
+      repository: code.claude.com/docs/en/agent-sdk/overview
+      revision: docs-reviewed-2026-11-29
+      paths:
+        - docs/en/agent-sdk
+    license: unresolved
+    local:
+      modules: [provider-adapters, provider-registry]
+      files:
+        - src/adapters/claude.ts
+        - src/bridge/provider.ts
+    runtime_dependencies: []
+    integration:
+      mode: independent-handwritten-protocol-client
+      copied_code: none identified
+      local_modifications: Permission classification, question support and bounded tool-event summaries.
+    compatibility_tests:
+      - tests/adapters.test.ts
+    update_strategy: Evaluate the supported Agent SDK boundary before expanding the handwritten protocol; run live authenticated acceptance.
+    last_reviewed: 2026-11-29
+    limitations: The handwritten stream-json adapter is not certified as a supported public SDK boundary.
+
+  - id: xai-responses-api
+    integration_type: protocol-reference
+    source:
+      repository: docs.x.ai
+      revision: docs-reviewed-2026-11-29
+      paths:
+        - developers/model-capabilities/text/generate-text
+    license: unresolved
+    local:
+      modules: [legacy-supervisor]
+      files:
+        - src/grok.ts
+    runtime_dependencies: []
+    integration:
+      mode: independent-http-client
+      copied_code: none identified
+      local_modifications: Strict JSON answer/evaluation parsing and store:false.
+    compatibility_tests:
+      - tests/adapters.test.ts
+      - tests/application.test.ts
+    update_strategy: Re-check the Responses contract; model access remains an owner-account gate.
+    last_reviewed: 2026-11-29
+    limitations: No live xAI account execution in this audit.
+
+  - id: mattpocock-skills
+    integration_type: copied-development-skills
+    source:
+      repository: https://github.com/mattpocock/skills
+      revision: 255351f0a1d3a3a1b6fcf87200c1110f5e8c5777
+    license: MIT
+    notice: .agents/skills/THIRD_PARTY_NOTICES.md
+    local:
+      modules: []
+      files:
+        - .agents/skills/improve-codebase-architecture/
+        - .agents/skills/codebase-design/
+        - .agents/skills/setup-matt-pocock-skills/
+        - .agents/skills/domain-modeling/
+        - .agents/skills/tdd/
+        - .agents/skills/diagnosing-bugs/
+    runtime_dependencies: []
+    integration:
+      mode: copied-skill-guidance
+      copied_code: Development skill sources and supporting scripts pinned in skills-lock.json.
+    update_strategy: Review pinned upstream changes, preserve notices and refresh skill hashes before updating.
+    last_reviewed: 2026-11-30
+
+  - id: wshobson-skills
+    integration_type: copied-development-skills
+    source:
+      repository: https://github.com/wshobson/agents
+      revision: c96b5f6552dba32e4492307493ee613581430715
+    license: MIT
+    notice: .agents/skills/THIRD_PARTY_NOTICES.md
+    local:
+      modules: []
+      files:
+        - .agents/skills/architecture-patterns/
+        - .agents/skills/architecture-decision-records/
+        - .agents/skills/monorepo-management/
+    runtime_dependencies: []
+    integration:
+      mode: copied-skill-guidance
+      copied_code: Development skill sources and supporting scripts pinned in skills-lock.json.
+    update_strategy: Review pinned upstream changes, preserve notices and refresh skill hashes before updating.
+    last_reviewed: 2026-11-30
+
+  - id: superpowers-skills
+    integration_type: copied-development-skills
+    source:
+      repository: https://github.com/obra/superpowers
+      revision: 22f0b463e7a5e579904dd6211a520321035526f7
+    license: MIT
+    notice: .agents/skills/THIRD_PARTY_NOTICES.md
+    local:
+      modules: []
+      files:
+        - .agents/skills/brainstorming/
+        - .agents/skills/writing-plans/
+        - .agents/skills/executing-plans/
+        - .agents/skills/test-driven-development/
+        - .agents/skills/systematic-debugging/
+        - .agents/skills/requesting-code-review/
+        - .agents/skills/receiving-code-review/
+        - .agents/skills/verification-before-completion/
+        - .agents/skills/using-git-worktrees/
+        - .agents/skills/subagent-driven-development/
+        - .agents/skills/finishing-a-development-branch/
+        - .agents/skills/writing-skills/
+    runtime_dependencies: []
+    integration:
+      mode: copied-skill-guidance
+      copied_code: Development skill sources and supporting scripts pinned in skills-lock.json.
+    update_strategy: Review pinned upstream changes, preserve notices and refresh skill hashes before updating.
+    last_reviewed: 2026-11-30
+
+dependencies:
+  runtime:
+    - name: '@modelcontextprotocol/sdk'
+      version: 1.32.1
+      license: MIT
+      role: MCP client/server transports and OAuth helpers
+    - name: express
+      version: 5.3.0
+      license: MIT
+      role: Loopback HTTP listener
+    - name: jsonc-parser
+      version: 3.3.1
+      license: MIT
+      role: JSONC-preserving client configuration edits
+    - name: typescript
+      version: 5.9.3
+      license: Apache-2.0
+      role: Build and AST symbol summaries
+    - name: ws
+      version: 8.22.0
+      license: MIT
+      role: Configured Codex WebSocket transport
+    - name: zod
+      version: 4.6.7
+      license: MIT
+      role: Strict configuration and tool schemas
+    - name: node-pty
+      version: 1.1.0
+      license: MIT
+      role: Optional legacy PTY adapter
+  development:
+    - name: vitest
+      version: 5.0.5
+      license: MIT
+    - name: yaml
+      version: 2.9.1
+      license: ISC
+      role: Machine validation of MODULES.yaml and UPSTREAM.yaml
+research_references:
+  - id: t3-tots
+    source: https://github.com/Deepusleepy/t3-tots
+    revision: 1d87d0ec320fb2cc42022fe7055bcae7cb144602
+    use: Audit and contribution reference only; no code imported into this repository.
+  - id: cliproxyapi
+    source: https://github.com/router-for-me/CLIProxyAPI
+    use: Security and provider-policy research only; not installed or integrated.
+  - id: mesh
+    source: https://github.com/Hona/mesh
+    use: Remote-transport research only; not installed or integrated.
+unresolved:
+  - No line-level provenance audit exists for all source files; this manifest records known integrations and dependencies, not a legal opinion.
+  - T3 Code, ACP, Codex and Claude documentation licenses were not asserted because their redistribution terms were not established here.
+  - POSIX and macOS behavior is code-inspected and CI-targeted, not certified on physical devices in this audit.

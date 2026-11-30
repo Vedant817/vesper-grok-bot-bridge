@@ -1,5 +1,5 @@
 name: Verify
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 # Least privilege: checkout and package dry-run need nothing beyond reading the repo.
 permissions:
   contents: read
@@ -13,17 +13,20 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        node: [22, 24]
     # If a new Windows image stalls in PowerShell module discovery, pin windows-2022 (see commit history).
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - name: Type check
         run: npm run lint
+      - name: Architecture check
+        run: npm run arch:check
       - name: Build
         run: npm run build
       - name: Check Windows helper runtime
@@ -34,3 +37,27 @@ jobs:
         run: npm test -- --no-file-parallelism --maxWorkers 1 --bail 1 --reporter verbose --testTimeout 30000 --hookTimeout 60000
       - run: npm audit --audit-level=moderate
       - run: npm pack --dry-run
+  community-acceptance:
+    name: Community acceptance (${{ matrix.os }})
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Pack, install, enroll, verify and restart in an isolated home
+        run: npm run test:package
+      - name: HTTP and SSE connection lab
+        if: ${{ !cancelled() }}
+        run: npm run connection:lab
+      - name: ACP v1 and v2 fixture conformance
+        if: ${{ !cancelled() }}
+        run: npm run conformance:providers

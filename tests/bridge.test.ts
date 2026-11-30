@@ -31,6 +31,47 @@ describe('portable session bridge', { timeout: 30000 }, () => {
   });
   afterEach(async () => { await service?.close(); await rm(base, { recursive: true, force: true }); });
   const input = (repository: string) => ({ provider: 'test', model: 'exact-model', directory: repository, task: 'Implement goal', requestId: 'once' });
+  it('removes full tool payloads before summary and timeline budgets can change event types', async () => {
+    const s = await service.start(input(repository));
+    const marker = 'PRIVATE_TOOL_PAYLOAD_8432';
+    worker.queue.push({ type: 'tool_call', id: 'large', name: 'Read', status: 'completed', args: marker, result: marker, locations: Array.from({ length: 50 }, (_, i) => ({ path: `path-${i}-` + 'x'.repeat(110) })) });
+    await wait(() => service.read(s.id).events.some(item => item.event.type === 'tool_call'));
+    for (const maxChars of [1000, 6000]) {
+      const page = service.readView(s.id, 0, { maxEvents: 20, maxChars });
+      const timeline = service.readView(s.id, 0, { maxEvents: 20, maxChars, types: ['tool_call'] });
+      expect(JSON.stringify(page.events)).not.toContain(marker);
+      expect(JSON.stringify(timeline.events)).not.toContain(marker);
+      expect(timeline.events[0].event).toMatchObject({ type: 'tool_call', id: 'large', name: 'Read' });
+      expect(page.events).toHaveLength(1);
+      expect(page.payloadBytes).toBeLessThanOrEqual(maxChars);
+    }
+    expect(JSON.stringify(service.read(s.id).events)).toContain(marker);
+  });
+  it('bounds host read and provider catalog payloads', async () => {
+    await service.close();
+    provider.models = Array.from({ length: 100 }, (_, i) => `model-${i}`);
+    provider.protocol = 'acp';
+    provider.acp = { protocolVersion: 1, agentInfo: { name: 'Agent' }, capabilities: { loadSession: true }, authMethods: Array.from({ length: 10 }, (_, i) => ({ id: `auth-${i}`, name: `Auth ${i}` })), authentication: 'not_checked' };
+    service = await BridgeService.create({ stateDirectory: join(base, 'state'), roots: [{ directory: repository, verify: { executable: process.execPath, args: [] } }] }, [provider]);
+    const compact = service.discover('compact');
+    expect(compact[0].models).toHaveLength(40);
+    expect(compact[0].acp?.authMethods).toHaveLength(3);
+    expect(compact[0].acp?.protocolVersion).toBe(1);
+    expect(service.discover('full')[0].models).toHaveLength(100);
+    expect(service.discover('full')[0].acp?.authMethods).toHaveLength(10);
+    const s = await service.start({ ...input(repository), model: 'model-1' });
+    for (let i = 0; i < 30; i++) worker.queue.push({ type: 'output', text: `line ${i} `.repeat(20) + '\n' });
+    await wait(() => service.read(s.id).events.length >= 30);
+    const page = service.read(s.id, 0, { maxEvents: 5, maxChars: 5000 });
+    expect(page.events.length).toBeLessThanOrEqual(5);
+    expect(page.hasMore).toBe(true);
+    expect(page.nextCursor).toBe(page.events.at(-1)!.cursor);
+    expect(page.payloadBytes).toBeLessThanOrEqual(5000);
+    const summaries = service.listSummaries();
+    expect(summaries[0]).not.toHaveProperty('events');
+    expect(summaries[0]).not.toHaveProperty('task');
+    expect(summaries[0].pending).toBe(0);
+  });
   it('redacts owner secrets in advertised ACP metadata before exposing discovery', async () => {
     await service.close();
     const secret = 'private-owner-credential-value-84321';
@@ -42,6 +83,19 @@ describe('portable session bridge', { timeout: 30000 }, () => {
     expect(catalog[0].acp?.authentication).toBe('not_checked');
     expect(JSON.stringify(catalog)).not.toContain(secret);
     expect(catalog[0].acp?.agentInfo?.name).toContain('[REDACTED]');
+  });
+  it('redacts opaque secrets before catalog text is clipped', async () => {
+    await service.close();
+    const secret = 'owner-credential-' + 's'.repeat(260);
+    provider.label = 'Provider ' + secret;
+    provider.reason = 'Reason ' + secret;
+    provider.acp = { protocolVersion: 1, agentInfo: { name: secret }, capabilities: { loadSession: true }, authMethods: [{ id: 'auth', name: secret }], authentication: 'not_checked' };
+    service = await BridgeService.create({ stateDirectory: join(base, 'state'), roots: [{ directory: repository, verify: { executable: process.execPath, args: [] } }] }, [provider], new Redactor([secret]));
+    for (const detail of ['compact', 'full'] as const) {
+      const serialized = JSON.stringify(service.discover(detail));
+      expect(serialized).not.toContain(secret.slice(0, 80));
+      expect(serialized).toContain('[REDACTED]');
+    }
   });
   it('isolates work and deduplicates concurrent start IDs, rejects mismatches and model substitution', async () => {
     const [a, b] = await Promise.all([service.start(input(repository)), service.start(input(repository))]);
@@ -153,6 +207,26 @@ describe('portable session bridge', { timeout: 30000 }, () => {
     service = await BridgeService.create({ stateDirectory: join(base, 'state'), roots: [{ directory: repository, verify: { executable: process.execPath, args: ['-e', 'process.exit(0)'] } }] }, [provider]);
     expect((await service.resume(s.id, 'Fix the missing edge')).status).toBe('running'); expect(worker.starts).toBe(1);
   });
+  it('keeps owner-secret redaction in metadata from a reconstructed resumed worker', async () => {
+    const s = await service.start(input(repository));
+    worker.queue.push({ type: 'completed', summary: 'Done' });
+    await wait(() => service.read(s.id).status === 'awaiting_review');
+    await service.close();
+    const secret = 'opaque-resume-owner-' + 'q'.repeat(100);
+    provider.create = options => {
+      const resumed = new TestWorker();
+      resumed.start = async () => {
+        resumed.queue.push({ type: 'tool_call', id: 'resumed-metadata', name: 'command', status: 'completed', args: (options.redactor ?? new Redactor()).redact('x'.repeat(1980) + secret).slice(0, 2000) });
+      };
+      return resumed;
+    };
+    service = await BridgeService.create({ stateDirectory: join(base, 'state'), roots: [{ directory: repository, verify: { executable: process.execPath, args: [] } }] }, [provider], new Redactor([secret]));
+    await service.resume(s.id, 'Continue');
+    await wait(() => service.read(s.id).events.some(item => item.event.type === 'tool_call'));
+    const output = JSON.stringify(service.read(s.id));
+    expect(output).not.toContain(secret.slice(0, 12));
+    expect(output).toContain('[REDACTED]');
+  });
   it('imports only an explicitly enrolled linked worktree/native session', async () => {
     await service.close(); const linked = await createWorktree(repository, join(base, 'external-worktrees'));
     service = await BridgeService.create({ stateDirectory: join(base, 'state'), roots: [{ directory: repository, verify: { executable: process.execPath, args: ['-e', 'process.exit(0)'] } }], imports: [{ id: 'existing', provider: 'test', model: 'exact-model', nativeId: 'native-test', worktree: linked }, { id: 'alias', provider: 'test', model: 'exact-model', nativeId: 'native-test', worktree: linked }] }, [provider]);
@@ -161,10 +235,40 @@ describe('portable session bridge', { timeout: 30000 }, () => {
     await expect(service.attach('existing', 'Competing controller', 'other')).rejects.toThrow('already managed');
     await expect(service.attach('alias', 'Competing alias', 'other-alias')).rejects.toThrow('already managed');
   });
+  it('preserves exact long import IDs in compact and full discovery for attach', async () => {
+    await service.close();
+    const linked = await createWorktree(repository, join(base, 'long-import-worktree'));
+    const longId = 'enrolled-import-' + 'x'.repeat(220);
+    service = await BridgeService.create({
+      stateDirectory: join(base, 'state'),
+      roots: [{ directory: repository, verify: { executable: process.execPath, args: ['-e', 'process.exit(0)'] } }],
+      imports: [{ id: longId, provider: 'test', model: 'exact-model', nativeId: 'native-test', worktree: linked }],
+    }, [provider]);
+    for (const detail of ['compact', 'full'] as const) {
+      const catalog = service.discover(detail);
+      expect(catalog[0].imports[0].id).toBe(longId);
+    }
+    const discoveredId = service.discover('compact')[0].imports[0].id;
+    const attached = await service.attach(discoveredId, 'Review long import', 'long-import-req');
+    expect(attached.importId).toBe(longId);
+  });
   it('invalidates old verification on follow-up and bounds identical prompts', async () => {
     const s = await service.start(input(repository)); worker.queue.push({ type: 'completed', summary: 'Done' });
     await wait(() => service.read(s.id).status === 'awaiting_review'); await service.verify(s.id);
     await expect(service.followup(s.id, 'Implement goal')).rejects.toThrow('identical');
     await service.followup(s.id, 'Fix the omitted case'); expect(service.read(s.id).evidence).toBeUndefined(); expect(service.read(s.id).turns).toBe(2);
+  });
+  it('bounds summary responses including oversized pending requests while preserving IDs and full reads', async () => {
+    const s = await service.start(input(repository));
+    const largeQuestion = 'q'.repeat(16000);
+    worker.queue.push({ type: 'question', id: 'q-large', question: largeQuestion, options: ['yes', 'no'] });
+    await wait(() => service.read(s.id).pending.length === 1);
+    const summary = service.readView(s.id, 0, { maxEvents: 20, maxChars: 1000 }, 'summary');
+    expect(Buffer.byteLength(JSON.stringify(summary))).toBeLessThanOrEqual(1000);
+    expect(summary.payloadBytes).toBeLessThanOrEqual(1000);
+    expect(summary.pending.map(p => p.id)).toEqual(['q-large']);
+    expect(summary.pendingClipped).toBe(true);
+    const full = service.read(s.id);
+    expect(full.pending[0].type === 'question' && full.pending[0].question).toBe(largeQuestion);
   });
 });
