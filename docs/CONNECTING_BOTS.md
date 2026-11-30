@@ -17,7 +17,7 @@ Install the published runtime first: `npm install -g grok-bot-mcp-agent@0.1.2`. 
    grok-agent-bridge setup --repository /absolute/path/to/repository
    grok-agent-bridge doctor
    ```
-3. For an ACP worker, stop the daemon (because `provider add` refuses a running daemon), enroll an exact provider, and restart:
+3. For an ACP worker, stop the daemon (because `provider add` refuses a running daemon), enroll an exact provider, and restart (append `--home /path/to/managed-home` to every command below if `setup` used a custom home, or set `GROK_AGENT_BRIDGE_HOME`):
    ```sh
    grok-agent-bridge stop
    grok-agent-bridge provider add --id opencode \
