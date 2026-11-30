@@ -115,6 +115,29 @@ it('exposes authenticated transport health and rejects over-capacity sessions wi
     expect(health.counters.rejected).toBe(1);
   } finally { await host.close(); }
 });
+it.each(['sse', 'mcp'])('shares the configured session budget when %s connects first', async first => {
+  const token = 'test-token-at-least-24-characters';
+  const host = await serveHttp({ repository: process.cwd(), redactor: new Redactor() }, token, 0, { maxSessions: 1 });
+  const connection = await McpConnection.connect(host.url + '/' + first, token);
+  try {
+    const sse = await fetch(host.url + '/sse', { headers: { Authorization: `Bearer ${token}` } });
+    await sse.body?.cancel();
+    expect(sse.status).toBe(429); expect(sse.headers.get('retry-after')).toBe('1');
+    const http = await fetch(host.url + '/mcp', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'shared-capacity', version: '1' } } }),
+    });
+    await http.body?.cancel();
+    expect(http.status).toBe(429); expect(http.headers.get('retry-after')).toBe('1');
+    const health = async () => (await fetch(host.url + '/healthz', { headers: { Authorization: `Bearer ${token}` } })).json() as Promise<{ sessions: number }>;
+    expect((await health()).sessions).toBe(1);
+    await connection.close();
+    for (let attempt = 0; attempt < 20 && (await health()).sessions !== 0; attempt++) await new Promise(resolve => setTimeout(resolve, 25));
+    expect((await health()).sessions).toBe(0);
+    const replacement = await McpConnection.connect(host.url + (first === 'sse' ? '/mcp' : '/sse'), token);
+    await replacement.close();
+  } finally { await connection.close(); await host.close(); }
+});
 it('reaps idle MCP sessions before applying the cap', async () => {
   const token = 'test-token-at-least-24-characters';
   const host = await serveHttp({ repository: process.cwd(), redactor: new Redactor() }, token, 0, { maxSessions: 1, idleMs: 1000 });

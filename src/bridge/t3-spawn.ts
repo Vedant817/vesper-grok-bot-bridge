@@ -276,6 +276,8 @@ export class T3Spawner {
     const temporary = `${this.file}.part`;
     const handle = await open(temporary, 'w', 0o600);
     try {
+      // Exact identities prevent replay after restart. Redacting them would corrupt
+      // deduplication; this owner-local journal contains no task or credential fields.
       await handle.writeFile(JSON.stringify(this.state));
       await handle.sync();
     } finally {

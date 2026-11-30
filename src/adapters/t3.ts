@@ -52,6 +52,7 @@ export class T3Worker implements Worker {
     for (let attempt = 0; attempt < 40 && !this.stopped; attempt++) {
       const state = await this.mcp.call('t3_thread_read', { threadId: this.thread, limit: 1 });
       if (state.thread?.worktreePath) {
+        if ((state.thread.projectId ?? result.projectId) !== this.projectId) { await this.cancel(); throw new Error('T3 did not confirm the requested project'); }
         if (await realpath(state.thread.worktreePath) === await realpath(cwd)) return;
         await this.cancel(); throw new Error('T3 workspace binding mismatch');
       }

@@ -11,6 +11,8 @@ export abstract class RpcWorker implements Worker {
   protected readonly lifetime = new AbortController();
   private closed = false;
   constructor(protected readonly connect: (cwd: string) => Promise<Wire>, private readonly jsonrpc = true, protected readonly redactor = new Redactor()) {}
+  // Metadata comes from parsed JSON. A redaction failure propagates to the
+  // transport's fail-closed handler; it must never fall back to the raw payload.
   protected metadata<T>(value: T): T { return JSON.parse(this.redactor.json(value)) as T; }
   protected async open(cwd: string): Promise<Rpc> {
     this.cwd = cwd; const wire = await this.connect(cwd);

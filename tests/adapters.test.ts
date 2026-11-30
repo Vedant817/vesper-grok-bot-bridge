@@ -121,6 +121,10 @@ describe('Codex app-server', () => {
       expect(await worker.next(deadline())).toMatchObject({ type: 'tool_call', id: 'c1', name: 'command', kind: 'command', status: 'in_progress', args: 'npm test' });
       wire.emit({ method: 'item/completed', params: { threadId: 't', turnId: 'turn', item: { id: 'c1', type: 'commandExecution', command: 'npm test', exitCode: 0, aggregatedOutput: 'ok' } } });
       expect(await worker.next(deadline())).toMatchObject({ type: 'tool_call', id: 'c1', status: 'completed', result: 'ok' });
+      wire.emit({ method: 'item/started', params: { threadId: 't', turnId: 'turn', item: { id: 'f-unknown', type: 'fileChange' } } });
+      const unknown = await worker.next(deadline());
+      expect(unknown).toMatchObject({ type: 'tool_call', id: 'f-unknown', status: 'in_progress' });
+      expect(unknown).not.toHaveProperty('result');
       wire.emit({ method: 'item/started', params: { threadId: 't', turnId: 'turn', item: { id: 'f1', type: 'fileChange', changes: [{ path: 'src/a.ts' }, { path: 'src/b.ts' }] } } });
       expect(await worker.next(deadline())).toMatchObject({ type: 'tool_call', id: 'f1', kind: 'edit', status: 'in_progress', locations: [{ path: 'src/a.ts' }, { path: 'src/b.ts' }] });
       wire.emit({ method: 'item/completed', params: { threadId: 't', turnId: 'turn', item: { id: 'm1', type: 'mcpToolCall', toolName: 'search', arguments: { q: 'x' }, result: { hits: 1 }, status: 'completed' } } });
@@ -181,7 +185,7 @@ describe('T3 lifecycle contract', () => {
     const worker = new T3Worker({ async call(name, args) {
       calls.push({ name, args });
       const values: Record<string, unknown> = {
-        t3_thread_launch: { threadId: 't', status: 'running', runId: 'r' }, t3_thread_read: { thread: { worktreePath: process.cwd() }, items: [] },
+        t3_thread_launch: { threadId: 't', status: 'running', runId: 'r' }, t3_thread_read: { thread: { worktreePath: process.cwd(), projectId: 'project' }, items: [] },
         t3_pending_request_list: { requestIds: question ? ['q'] : [] },
         t3_pending_request_read: { questions: [{ id: 'lang', question: 'Language?', options: [{ label: 'TypeScript', value: 'ts' }] }] },
         t3_pending_request_respond: { sequence: 1 }, t3_thread_wait: { status: 'completed', runId: 'r' }, t3_thread_send: { runId: 'r2', status: 'running' }

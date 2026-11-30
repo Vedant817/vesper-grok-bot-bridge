@@ -90,9 +90,9 @@ export class CodexWorker extends RpcWorker {
         const status = !done ? 'in_progress' : Number.isFinite(item.exitCode) && item.exitCode !== 0 ? 'failed' : statusOf(item.status ?? 'completed');
         this.queue.push({ type: 'tool_call', id: item.id, name: 'command', kind: 'command', status, ...(brief(item.command, 2000) ? { args: brief(item.command, 2000) } : {}), ...(brief(item.aggregatedOutput, 4000) ? { result: brief(item.aggregatedOutput, 4000) } : {}) });
       } else if (item.type === 'fileChange') {
-        const changes = Array.isArray(item.changes) ? item.changes : this.fileChanges.get(item.id) ?? [];
-        const locations = changes.slice(0, 50).filter((change: any) => typeof change?.path === 'string').map((change: any) => ({ path: change.path }));
-        this.queue.push({ type: 'tool_call', id: item.id, name: 'file_change', kind: 'edit', status: done ? 'completed' : 'in_progress', ...(locations.length ? { locations } : {}), result: `${changes.length} file(s) changed` });
+        const changes = Array.isArray(item.changes) ? item.changes : this.fileChanges.has(item.id) ? this.metadata(this.fileChanges.get(item.id)!) : undefined;
+        const locations = (changes ?? []).slice(0, 50).filter((change: any) => typeof change?.path === 'string').map((change: any) => ({ path: change.path }));
+        this.queue.push({ type: 'tool_call', id: item.id, name: 'file_change', kind: 'edit', status: done ? 'completed' : 'in_progress', ...(locations.length ? { locations } : {}), ...(changes ? { result: `${changes.length} file(s) changed` } : {}) });
       } else if (item.type === 'mcpToolCall' || item.type === 'toolCall') {
         const name = item.toolName ?? item.name ?? item.tool?.name ?? 'mcp_tool';
         const args = brief(item.arguments ?? item.input, 2000);

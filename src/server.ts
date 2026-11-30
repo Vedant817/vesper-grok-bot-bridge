@@ -127,12 +127,13 @@ export async function serveHttp(services: Services, token: string, port = 0, opt
     catch { await session.server.close().catch(() => {}); if (!res.headersSent) res.status(500).json({ error: 'MCP request failed' }); }
   });
   app.get('/sse', async (_req, res) => {
-    if (sessions.size >= 16) { res.status(429).end(); return; }
+    if (live.size >= maxSessions) { counters.rejected++; res.setHeader('Retry-After', '1'); res.status(429).json({ error: 'Too many MCP sessions', retryAfter: 1 }); return; }
     const server = createMcpServer(services), transport = new SSEServerTransport('/messages', res);
-    const timer = setTimeout(() => { sessions.delete(transport.sessionId); void server.close(); }, 600000); timer.unref();
+    live.add(server);
+    const timer = setTimeout(() => { sessions.delete(transport.sessionId); live.delete(server); void server.close().catch(() => {}); }, 600000); timer.unref();
     sessions.set(transport.sessionId, { server, transport, timer });
-    res.on('close', () => { sessions.delete(transport.sessionId); clearTimeout(timer); void server.close(); });
-    try { await server.connect(transport); } catch { clearTimeout(timer); sessions.delete(transport.sessionId); await server.close().catch(() => {}); }
+    res.on('close', () => { sessions.delete(transport.sessionId); live.delete(server); clearTimeout(timer); void server.close().catch(() => {}); });
+    try { await server.connect(transport); } catch { clearTimeout(timer); sessions.delete(transport.sessionId); live.delete(server); await server.close().catch(() => {}); }
   });
   app.post('/messages', async (req, res) => {
     const session = sessions.get(String(req.query.sessionId));

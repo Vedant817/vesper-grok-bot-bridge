@@ -31,6 +31,15 @@ class V2Wire implements Wire {
 }
 
 describe('ACP v2 preview adapter', () => {
+  it('catches an invalid v2 acceptance result and emits a failed event', async () => {
+    const wire = new V2Wire(), worker = new AcpWorker(async () => wire, { version: 2 });
+    try {
+      await worker.start(process.cwd(), 'task');
+      const prompt = wire.messages.find(message => message.method === 'session/prompt')!;
+      wire.onMessage?.({ id: prompt.id, result: {} });
+      expect(await worker.next(deadline())).toMatchObject({ type: 'failed', error: expect.stringContaining('Invalid ACP v2 prompt result') });
+    } finally { await worker.close(); }
+  });
   it.each(['chunks', 'whole message'])('redacts a secret in v2 %s before the final buffered flush', async mode => {
     const secret = 'opaque-v2-owner-' + 'q'.repeat(100);
     const wire = new V2Wire(), worker = new AcpWorker(async () => wire, { version: 2, redactor: new Redactor([secret]) });

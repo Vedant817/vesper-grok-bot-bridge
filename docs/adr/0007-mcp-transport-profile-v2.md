@@ -17,6 +17,7 @@ Keep MCP and add an additive profile rather than a new protocol:
 - Summary reads omit tool `args`/`result`; `agent_timeline` is compact.
 - WAN defaults are 20 events / 6,000 characters.
 - `/mcp` sessions have an idle TTL, authenticated `/healthz` counters and 429 + Retry-After.
+- The loopback compatibility listener applies one configured `maxSessions` budget to HTTP and legacy SSE together; admission reserves capacity before asynchronous connection setup and releases it on close or failure. SSE keeps its existing ten-minute lifetime. This clarification was regression-tested on 2026-11-30.
 - Edge ingress may use HTTP/2 or HTTP/3 and gzip; the bridge keeps loopback HTTP/1.1.
 
 Proposed, not implemented:

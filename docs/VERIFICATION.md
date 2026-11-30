@@ -1,5 +1,14 @@
 # Verification and remaining acceptance gates
 
+## Transport admission and T3 project confirmation follow-up: 2026-11-30
+
+- A subsequent review batch exposed three further defects: legacy SSE bypassed the configured HTTP session cap; legacy T3 launches could lack confirmed project identity; Codex reported zero changed files before receiving change metadata. Five failing regression cases reproduced these defects before correction.
+- HTTP/SSE now share the configured admission budget, health count and 429/Retry-After response; real connections in both orders verify reservation, closure and replacement capacity. T3 requires exact project evidence from launch or the workspace-bound thread read. Codex omits unknown file-change counts and redacts cached metadata before use.
+- Focused HTTP/SSE, T3 selection/spawn, adapters, ACP v2, native sessions and session store: **93 passed across seven files**. Tests also verify the exact summary omission count and that malformed v2 acceptance is caught without an unhandled rejection.
+- Final local serial suite: **459 passed, 1 skipped, zero failures across 42 files**, in 263.62 seconds. Lint, architecture (63 files, 220 relative edges, 12 modules, zero cycles), build and redacted source/docs scans passed. Fresh hosted results remain required for the pushed follow-up.
+- Package dry-run/prepack succeeded: 349 entries, 1,028,483 packed bytes and 2,704,178 unpacked bytes at this checkpoint. No package was published.
+- Other comments were checked against control flow and the current ACP v2 specification. No raw fallback, uncertain-turn release, redacted durable identities or automatic stale-lock deletion was introduced. The existing manual acquisition-guard recovery remains a documented limitation; no live accounts were exercised.
+
 ## Resume, ACP and page-boundary review follow-up: 2026-11-30
 
 - External review of `b90a443` identified the missing owner redactor during worker reconstruction and first-event page sizing that omitted array delimiters. Before the fixes, focused tests reproduced four failures: resumed metadata exposure, unredacted ACP v2 buffered text and both 999/1000-byte page stalls.

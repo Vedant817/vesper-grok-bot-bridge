@@ -32,6 +32,21 @@ it('refuses a T3 launch that reports another project', async () => {
   await expect(worker.start(process.cwd(), 'task')).rejects.toThrow('requested project');
   expect(calls).toContain('t3_thread_interrupt');
 });
+it.each([undefined, 'other', 'project'])('requires project evidence from the thread read when launch omits it (%s)', async projectId => {
+  const calls: string[] = [];
+  const worker = new T3Worker({
+    async call(name): Promise<any> {
+      calls.push(name);
+      if (name === 't3_thread_launch') return { threadId: 'thread', status: 'running' };
+      if (name === 't3_thread_read') return { thread: { worktreePath: process.cwd(), projectId } };
+      return {};
+    }, async close() {},
+  }, 'project');
+  try {
+    if (projectId === 'project') await expect(worker.start(process.cwd(), 'task')).resolves.toBeUndefined();
+    else { await expect(worker.start(process.cwd(), 'task')).rejects.toThrow('requested project'); expect(calls).toContain('t3_thread_interrupt'); }
+  } finally { await worker.close(); }
+});
 
 it('bounds a large T3 completion summary', async () => {
   const worker = new T3Worker({
@@ -49,6 +64,8 @@ it('bounds a large T3 completion summary', async () => {
   if (event.type !== 'completed') throw new Error('completed missing');
   expect(event.summary.length).toBeLessThanOrEqual(12000);
   expect(event.summary).toContain('omitted by bridge payload budget');
+  const kept = event.summary.split('\n').filter(line => line.startsWith('assistant_message:')).length;
+  expect(event.summary).toContain(`[${100 - kept} item(s) omitted by bridge payload budget]`);
 });
 
 it.each(['text', 'nested', 'fallback'])('redacts owner secrets before the T3 %s completion budget', async shape => {
@@ -58,7 +75,7 @@ it.each(['text', 'nested', 'fallback'])('redacts owner secrets before the T3 %s 
   const worker = new T3Worker({
     async call(name): Promise<any> {
       if (name === 't3_thread_launch') return { threadId: 'thread', status: 'running' };
-      if (name === 't3_thread_read') return { thread: { worktreePath: process.cwd() }, items };
+      if (name === 't3_thread_read') return { thread: { worktreePath: process.cwd(), projectId: 'project' }, items };
       if (name === 't3_pending_request_list') return { requestIds: [] };
       if (name === 't3_thread_wait') return { status: 'completed' };
       throw new Error('Unexpected call');
@@ -80,7 +97,7 @@ it('recognizes questions that arrive during a T3 wait instead of misclassifying 
   const worker = new T3Worker({
     async call(name): Promise<any> {
       if (name === 't3_thread_launch') return { threadId: 'thread', status: 'running' };
-      if (name === 't3_thread_read') return { thread: { worktreePath: process.cwd(), pendingRequestCount: 1 } };
+      if (name === 't3_thread_read') return { thread: { worktreePath: process.cwd(), projectId: 'project', pendingRequestCount: 1 } };
       if (name === 't3_pending_request_list') return { requestIds: ++lists === 1 ? [] : ['question'] };
       if (name === 't3_thread_wait') return { status: 'waiting' };
       if (name === 't3_pending_request_read') return { questions: [{ id: 'q', question: 'Choose?', options: [], allowCustomAnswer: true }] };
