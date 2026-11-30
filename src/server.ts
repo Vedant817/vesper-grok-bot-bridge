@@ -55,7 +55,7 @@ export async function serveStdio(services: Services): Promise<McpServer> {
   const server = createMcpServer(services); await server.connect(new StdioServerTransport()); return server;
 }
 export interface HttpServeOptions { idleMs?: number; maxSessions?: number }
-interface HttpSession { server: McpServer; transport: StreamableHTTPServerTransport; timer?: NodeJS.Timeout; lastSeen: number; requests: number }
+interface HttpSession { server: McpServer; transport: StreamableHTTPServerTransport; timer?: NodeJS.Timeout; lastSeen: number; requests: number; inFlight: number }
 export async function serveHttp(services: Services, token: string, port = 0, options: HttpServeOptions = {}): Promise<{ server: Server; url: string; close: () => Promise<void> }> {
   if (token.length < 24) throw new Error('MCP_SERVER_TOKEN must contain at least 24 characters');
   const app = express(), expected = createHash('sha256').update(`Bearer ${token}`).digest();
@@ -70,7 +70,7 @@ export async function serveHttp(services: Services, token: string, port = 0, opt
   const counters = { initialized: 0, rejected: 0, expired: 0, deleted: 0, requests: 0 };
   const release = (id: string, reason?: 'expired') => {
     const session = httpSessions.get(id);
-    if (!session) return;
+    if (!session || session.inFlight > 0) return;
     clearTimeout(session.timer);
     httpSessions.delete(id);
     live.delete(session.server);
@@ -80,12 +80,13 @@ export async function serveHttp(services: Services, token: string, port = 0, opt
   const touch = (id: string, session: HttpSession) => {
     session.lastSeen = Date.now();
     clearTimeout(session.timer);
+    if (session.inFlight > 0) return;
     session.timer = setTimeout(() => release(id, 'expired'), idleMs);
     session.timer.unref();
   };
   const reapIdle = () => {
     const now = Date.now();
-    for (const [id, session] of httpSessions) if (now - session.lastSeen >= idleMs) release(id, 'expired');
+    for (const [id, session] of httpSessions) if (session.inFlight === 0 && now - session.lastSeen >= idleMs) release(id, 'expired');
   };
   app.use((req, res, next) => {
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(req.hostname)) { res.status(403).end(); return; }
@@ -99,7 +100,6 @@ export async function serveHttp(services: Services, token: string, port = 0, opt
     const sessionId = req.headers['mcp-session-id'];
     let session = typeof sessionId === 'string' ? httpSessions.get(sessionId) : undefined;
     if (session) {
-      touch(String(sessionId), session);
       session.requests++;
       counters.requests++;
     } else {
@@ -114,11 +114,28 @@ export async function serveHttp(services: Services, token: string, port = 0, opt
       }
       const server = createMcpServer(services); live.add(server);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID, onsessioninitialized: id => { httpSessions.set(id, session!); counters.initialized++; touch(id, session!); } });
-      session = { server, transport, lastSeen: Date.now(), requests: 0 };
+      session = { server, transport, lastSeen: Date.now(), requests: 0, inFlight: 0 };
       const previous = server.server.onclose;
       server.server.onclose = () => { previous?.(); live.delete(server); if (transport.sessionId) httpSessions.delete(transport.sessionId); clearTimeout(session?.timer); };
       try { await server.connect(transport); } catch { live.delete(server); await server.close().catch(() => {}); res.status(500).end(); return; }
     }
+    const current = session;
+    // POST response streams represent outstanding RPCs. A passive GET event
+    // subscription must not prevent an otherwise idle session from expiring.
+    if (req.method === 'POST') {
+      current.inFlight++;
+      let finished = false;
+      const complete = () => {
+        if (finished) return;
+        finished = true;
+        res.off('finish', complete); res.off('close', complete);
+        current.inFlight--;
+        const id = current.transport.sessionId;
+        if (id && httpSessions.get(id) === current) touch(id, current);
+      };
+      res.once('finish', complete); res.once('close', complete);
+    }
+    if (current.transport.sessionId) touch(current.transport.sessionId, current);
     try {
       await session.transport.handleRequest(req, res, req.body);
       if (req.method === 'DELETE') counters.deleted++;
@@ -127,6 +144,7 @@ export async function serveHttp(services: Services, token: string, port = 0, opt
     catch { await session.server.close().catch(() => {}); if (!res.headersSent) res.status(500).json({ error: 'MCP request failed' }); }
   });
   app.get('/sse', async (_req, res) => {
+    reapIdle();
     if (live.size >= maxSessions) { counters.rejected++; res.setHeader('Retry-After', '1'); res.status(429).json({ error: 'Too many MCP sessions', retryAfter: 1 }); return; }
     const server = createMcpServer(services), transport = new SSEServerTransport('/messages', res);
     live.add(server);

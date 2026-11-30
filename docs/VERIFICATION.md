@@ -1,5 +1,11 @@
 # Verification and remaining acceptance gates
 
+## Transport, timeout, summary-budget and discovery ID follow-up: 2026-11-30
+
+- External review of `cc3cbc1` flagged four P2 issues: summary/timeline page budgets could convert oversized `tool_call` events into `output` events containing uncompacted tool arguments/results; `agent_t3_spawn` fell through to the generic 30-second MCP tool timeout despite its 60-second inner launch budget; idle session expiry and admission reaping could close an `/mcp` session during an active POST RPC; and `discover()` clipped enrolled import IDs at 200 characters, breaking `agent_attach` for valid 201-256 character IDs.
+- `BridgeService.readView()` now compacts summary events before applying `boundEvents()`; `toolTimeout()` gives `agent_t3_spawn` the 600,000 ms long-running operation timeout; `serveHttp()` tracks in-flight POST responses so active RPCs pause idle expiration and avoid admission reaping (passive GET subscriptions do not suspend idle expiry); and `BridgeService.discover()` preserves `imports[].id` verbatim in both `compact` and `full` views.
+- Focused regression tests in `tests/bridge.test.ts` and `tests/mcp.test.ts` (38 passed across 2 files) and the full local serial suite passed: **463 passed, 1 skipped, zero failures across 42 files** in 312.29 seconds. `npm run lint`, `npm run arch:check` (63 source files, 220 relative edges, 12 modules, zero cycles) and `npm run build` passed. Fresh hosted checks remain required on the new head commit before merge.
+
 ## Transport admission and T3 project confirmation follow-up: 2026-11-30
 
 - A subsequent review batch exposed three further defects: legacy SSE bypassed the configured HTTP session cap; legacy T3 launches could lack confirmed project identity; Codex reported zero changed files before receiving change metadata. Five failing regression cases reproduced these defects before correction.

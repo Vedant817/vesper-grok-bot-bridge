@@ -209,7 +209,7 @@ export class BridgeService {
             this.clean(this.config.imports.filter((i) => i.provider === id)),
             PAYLOAD_LIMITS.catalogImportsPerProvider,
           ).map((i) => ({
-            id: clip(i.id, PAYLOAD_LIMITS.identifierChars),
+            id: i.id,
             nativeId: clip(i.nativeId, PAYLOAD_LIMITS.identifierChars),
             model: clip(i.model, PAYLOAD_LIMITS.modelChars),
             directory: clip(i.directory, 4096),
@@ -244,13 +244,17 @@ export class BridgeService {
     if (!Number.isSafeInteger(cursor) || cursor < 0)
       throw new Error("Invalid cursor");
     const s = this.get(id).snapshot;
+    // Omit full tool payloads before a byte-budget fallback can change their type.
+    const visibleEvents = detail === "summary"
+      ? s.events.map(event => ({ ...event, event: compactEvent(event.event) }))
+      : s.events;
     const bounded = budget
-      ? boundEvents(s.events, cursor, budget)
+      ? boundEvents(visibleEvents, cursor, budget)
       : undefined;
-    const events = bounded?.events ?? s.events.filter((e) => e.cursor > cursor);
+    const events = bounded?.events ?? visibleEvents.filter((e) => e.cursor > cursor);
     const page = {
       ...(detail === "full" ? s : compactSessionView(s)),
-      events: detail === "summary" ? events.map((event) => ({ ...event, event: compactEvent(event.event) })) : events,
+      events,
       earliestCursor: s.events[0]?.cursor ?? s.cursor + 1,
       truncated: bounded?.truncated ?? cursor < (s.events[0]?.cursor ?? 1) - 1,
       ...(bounded

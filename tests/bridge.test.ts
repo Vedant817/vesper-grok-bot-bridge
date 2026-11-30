@@ -31,6 +31,21 @@ describe('portable session bridge', { timeout: 30000 }, () => {
   });
   afterEach(async () => { await service?.close(); await rm(base, { recursive: true, force: true }); });
   const input = (repository: string) => ({ provider: 'test', model: 'exact-model', directory: repository, task: 'Implement goal', requestId: 'once' });
+  it('removes full tool payloads before summary and timeline budgets can change event types', async () => {
+    const s = await service.start(input(repository));
+    const marker = 'PRIVATE_TOOL_PAYLOAD_8432';
+    worker.queue.push({ type: 'tool_call', id: 'large', name: 'Read', status: 'completed', args: marker, result: marker, locations: Array.from({ length: 50 }, (_, i) => ({ path: `path-${i}-` + 'x'.repeat(110) })) });
+    await wait(() => service.read(s.id).events.some(item => item.event.type === 'tool_call'));
+    for (const maxChars of [1000, 6000]) {
+      const page = service.readView(s.id, 0, { maxEvents: 20, maxChars });
+      const timeline = service.readView(s.id, 0, { maxEvents: 20, maxChars, types: ['tool_call'] });
+      expect(JSON.stringify(page.events)).not.toContain(marker);
+      expect(JSON.stringify(timeline.events)).not.toContain(marker);
+      expect(page.events).toHaveLength(1);
+      expect(page.payloadBytes).toBeLessThanOrEqual(maxChars);
+    }
+    expect(JSON.stringify(service.read(s.id).events)).toContain(marker);
+  });
   it('bounds host read and provider catalog payloads', async () => {
     await service.close();
     provider.models = Array.from({ length: 100 }, (_, i) => `model-${i}`);
@@ -218,6 +233,23 @@ describe('portable session bridge', { timeout: 30000 }, () => {
     const s = await service.attach('existing', 'Review it', 'existing'); expect(s.worktree).toBe(linked); expect(s.nativeId).toBe('native-test');
     await expect(service.attach('existing', 'Competing controller', 'other')).rejects.toThrow('already managed');
     await expect(service.attach('alias', 'Competing alias', 'other-alias')).rejects.toThrow('already managed');
+  });
+  it('preserves exact long import IDs in compact and full discovery for attach', async () => {
+    await service.close();
+    const linked = await createWorktree(repository, join(base, 'long-import-worktree'));
+    const longId = 'enrolled-import-' + 'x'.repeat(220);
+    service = await BridgeService.create({
+      stateDirectory: join(base, 'state'),
+      roots: [{ directory: repository, verify: { executable: process.execPath, args: ['-e', 'process.exit(0)'] } }],
+      imports: [{ id: longId, provider: 'test', model: 'exact-model', nativeId: 'native-test', worktree: linked }],
+    }, [provider]);
+    for (const detail of ['compact', 'full'] as const) {
+      const catalog = service.discover(detail);
+      expect(catalog[0].imports[0].id).toBe(longId);
+    }
+    const discoveredId = service.discover('compact')[0].imports[0].id;
+    const attached = await service.attach(discoveredId, 'Review long import', 'long-import-req');
+    expect(attached.importId).toBe(longId);
   });
   it('invalidates old verification on follow-up and bounds identical prompts', async () => {
     const s = await service.start(input(repository)); worker.queue.push({ type: 'completed', summary: 'Done' });
