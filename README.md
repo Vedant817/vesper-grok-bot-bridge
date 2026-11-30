@@ -26,7 +26,7 @@ An MCP server and CLI bridge that lets AI assistants (Grok Bot, ChatGPT, Claude,
 **Prerequisites:** [Node.js 22+](https://nodejs.org/en/download), [Git](https://git-scm.com/downloads), an authenticated coding CLI (`codex`, `claude`, `opencode`, `grok`, or another ACP agent), and an existing Git repository with at least one commit and a test/check script.
 
 ```sh
-npm install -g grok-bot-mcp-agent@0.1.2
+npm install -g grok-bot-mcp-agent@0.2.0
 grok-agent-bridge setup --repository "C:/Code/my-project"
 grok-agent-bridge doctor
 grok-agent-bridge call agent_discover
@@ -70,22 +70,23 @@ See [trying your first task](docs/GETTING_STARTED.md#try-your-first-task) for th
 
 ## MCP tools
 
-Published `grok-bot-mcp-agent@0.1.2` exposes the core bridge toolset (`agent_*`):
+`grok-bot-mcp-agent@0.2.0` exposes the `agent_*` supervision toolset:
 
 | Tool | Purpose |
 | --- | --- |
+| `agent_capabilities` | Read the compact route, tool, and payload-limit manifest. |
 | `agent_discover` | List installed providers, exact model IDs, availability, and enrolled imports. |
 | `agent_dispatch` | Route a task by `taskKey`, provider, model, directory, and `requestId` (`auto`, `new`, or `continue`). |
 | `agent_start` | Start a new isolated worktree session directly. |
+| `agent_sessions` | List compact session summaries without full event histories. |
 | `agent_monitor` / `agent_wait` | Check active sessions, pending input, and stall warnings, or wait for new cursor activity. |
-| `agent_read` | Read bounded, redacted session events and pending questions/permissions. |
+| `agent_read` / `agent_timeline` | Read bounded, redacted session events, normalized activity timelines, and pending requests. |
 | `agent_respond` | Answer a pending technical question or approve/deny a scoped permission request. |
 | `agent_followup` | Continue a completed turn in the same native session with review feedback. |
 | `agent_verify` | Run the immutable owner-configured verifier and capture Git HEAD/diff evidence. |
 | `agent_finish` | Accept work using a passing `evidenceId` (never merges or pushes automatically). |
 | `agent_cancel` / `agent_resume` / `agent_attach` | Cancel active runs, resume interrupted sessions, or attach to owner-enrolled native worktrees. |
-
-> **On `main` (post-`0.1.2` source):** Adds `agent_capabilities` (compact route/limit manifest), `agent_timeline` (normalized tool-call, plan, usage, and mode events), `agent_sessions` (compact session list), and optional direct T3 launch tools (`agent_t3_projects`, `agent_t3_spawn`). See [Bridge Operations](docs/BRIDGE.md) and [Routes](docs/ROUTES.md).
+| `agent_t3_projects` / `agent_t3_spawn` | List T3 Code projects and launch native T3 threads directly when a `t3` connection is configured. |
 
 ---
 

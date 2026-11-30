@@ -19,7 +19,7 @@ A fresh Bot can still see account-shared tools. In the preparation check, a new 
 ## What a recipient installs
 
 1. Add the reviewed Bot through its actual template link, or create it manually from this kit.
-2. Install `npm install -g grok-bot-mcp-agent@0.1.2`, or use a trusted publisher runtime archive and checksum. Node.js 22+, npm, Git and a supported coding CLI are prerequisites.
+2. Install `npm install -g grok-bot-mcp-agent@0.2.0`, or use a trusted publisher runtime archive and checksum. Node.js 22+, npm, Git and a supported coding CLI are prerequisites.
 3. Follow [standalone setup](../../docs/STANDALONE.md): install the runtime, enroll a Git repository and verifier, enroll the exact ACP executable/model, expose the authenticated HTTPS gateway at an owner-controlled URL, and approve its OAuth enrollment locally.
 4. Tell the Bot which connector to use and supply your own repository, provider and exact model. Never send credentials in chat. Importing the Bot does not install local software, copy the creator's credentials, expose localhost, or authorize provider accounts.
 5. Run [ACCEPTANCE.md](ACCEPTANCE.md) before delegating real coding work.

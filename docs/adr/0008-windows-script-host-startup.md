@@ -24,4 +24,4 @@ Use a hash of the exact managed home for the WSF ownership marker, so XML-signif
 
 Regression tests execute the real WSF wrapper and assert the native child exit code, including Unicode, spaces and quoted paths. Mocked scheduler tests cover owned legacy migration and foreign-file preservation without registering startup on the owner's machine. A script-host pass is not physical reboot/sign-in acceptance; Windows Script Host and its JScript engine must still be allowed by owner policy.
 
-Published npm `0.1.2` retains the old startup implementation. This decision applies to the reviewed source candidate; merging does not publish an updated npm package or migrate an existing installation automatically.
+Prior `0.1.2` installs retain the legacy VBS startup file until upgraded via `setup` or `autostart enable`.

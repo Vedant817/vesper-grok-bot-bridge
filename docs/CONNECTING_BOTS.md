@@ -9,7 +9,7 @@ Hosted bots connect to the standalone route only through an owner-controlled pub
 
 ## Before connecting any bot
 
-Install the published runtime first: `npm install -g grok-bot-mcp-agent@0.1.2`. No clone or build is needed. If you are new to the terminal, use [community setup](GETTING_STARTED.md). The steps below are for the standalone route; T3 users follow [T3 setup](T3_CONNECT_QUICKSTART.md).
+Install the published runtime first: `npm install -g grok-bot-mcp-agent@0.2.0`. No clone or build is needed. If you are new to the terminal, use [community setup](GETTING_STARTED.md). The steps below are for the standalone route; T3 users follow [T3 setup](T3_CONNECT_QUICKSTART.md).
 
 1. Install Node.js 22+, Git and the worker CLI you intend to use.
 2. Install the bridge and enroll the repository:
@@ -29,8 +29,8 @@ Install the published runtime first: `npm install -g grok-bot-mcp-agent@0.1.2`. 
 4. Verify locally before exposing anything (append `--home /path/to/managed-home` if you used a custom home):
    ```sh
    grok-agent-bridge call agent_discover '{}'
+   grok-agent-bridge call agent_capabilities '{}'
    ```
-   On builds supporting transport profile v2 (post-`0.1.2`), you can also check `grok-agent-bridge call agent_capabilities '{}'`.
 5. Expose the remote MCP endpoint only after local discovery works.
 
 ### Expose the standalone endpoint

@@ -22,8 +22,8 @@ Optional output directory: `npm run pack:community -- /absolute/output/directory
 
 | Artifact under build/releases | Audience and purpose |
 | --- | --- |
-| `grok-bot-mcp-agent-0.1.2.tgz` | CLI-route recipients install this runtime. Includes CLI/MCP code, public guides and the tested runtime lock. |
-| `grok-coding-supervisor-template-0.1.2.tgz` | Publishers/contributors extract this source kit for both Bot profiles, roles, listing copy and acceptance steps. Not required for ordinary marketplace users. No executable code, install scripts or dependencies; private package manifest. |
+| `grok-bot-mcp-agent-0.2.0.tgz` | CLI-route recipients install this runtime. Includes CLI/MCP code, public guides and the tested runtime lock. |
+| `grok-coding-supervisor-template-0.2.0.tgz` | Publishers/contributors extract this source kit for both Bot profiles, roles, listing copy and acceptance steps. Not required for ordinary marketplace users. No executable code, install scripts or dependencies; private package manifest. |
 | `*.sha256` | Archive checksums; obtain the expected hash from a trusted publisher channel. A hash beside an altered archive is not publisher authentication. |
 | `community-release.json` | Artifact hashes, byte counts, file lists and separate unpublished T3/CLI template-link fields. |
 
@@ -31,10 +31,10 @@ Optional output directory: `npm run pack:community -- /absolute/output/directory
 
 ## Install the standalone runtime
 
-For the published registry package, use `npm install -g grok-bot-mcp-agent@0.1.2`. For a runtime archive supplied by a trusted publisher, install its exact local path (no extraction or source build):
+For the published registry package, use `npm install -g grok-bot-mcp-agent@0.2.0`. For a runtime archive supplied by a trusted publisher, install its exact local path (no extraction or source build):
 
 ```powershell
-npm install -g ./grok-bot-mcp-agent-0.1.2.tgz
+npm install -g ./grok-bot-mcp-agent-0.2.0.tgz
 grok-agent-bridge setup --repository "C:/Code/my-project"
 grok-agent-bridge doctor
 ```

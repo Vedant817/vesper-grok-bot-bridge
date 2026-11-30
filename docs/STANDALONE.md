@@ -13,7 +13,7 @@ New to terminal commands? Start with [community setup](GETTING_STARTED.md). No V
 Requires Node.js 22+, npm, Git and a supported authenticated CLI. Install the published package, then enroll your own Git project with its real verifier:
 
 ```powershell
-npm install -g grok-bot-mcp-agent@0.1.2
+npm install -g grok-bot-mcp-agent@0.2.0
 grok-agent-bridge setup --repository "C:/Code/my-project"
 grok-agent-bridge doctor
 grok-agent-bridge provider list
