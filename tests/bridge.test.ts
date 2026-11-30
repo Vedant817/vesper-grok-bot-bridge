@@ -41,6 +41,7 @@ describe('portable session bridge', { timeout: 30000 }, () => {
       const timeline = service.readView(s.id, 0, { maxEvents: 20, maxChars, types: ['tool_call'] });
       expect(JSON.stringify(page.events)).not.toContain(marker);
       expect(JSON.stringify(timeline.events)).not.toContain(marker);
+      expect(timeline.events[0].event).toMatchObject({ type: 'tool_call', id: 'large', name: 'Read' });
       expect(page.events).toHaveLength(1);
       expect(page.payloadBytes).toBeLessThanOrEqual(maxChars);
     }

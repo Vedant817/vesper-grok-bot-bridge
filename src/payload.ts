@@ -62,6 +62,25 @@ function clipEvent(event: BridgeEvent, maxChars: number): BridgeEvent {
       text[key] = `${(text[key] as string).slice(0, Math.max(0, fieldChars - 1))}…`;
     }
   }
+  if (copy.event.type === 'tool_call' && jsonBytes(copy) > maxChars) {
+    if (copy.event.locations?.length) {
+      const pathLimit = Math.max(32, Math.floor(fieldChars / 2));
+      const trimmedLocations: NonNullable<typeof copy.event.locations> = [];
+      for (const location of copy.event.locations) {
+        const candidate = { ...location, path: clip(location.path, pathLimit) };
+        const nextCopy: BridgeEvent = { ...copy, event: { ...copy.event, locations: [...trimmedLocations, candidate] } };
+        if (jsonBytes(nextCopy) > maxChars) break;
+        trimmedLocations.push(candidate);
+      }
+      if (trimmedLocations.length) copy.event.locations = trimmedLocations;
+      else delete copy.event.locations;
+    }
+    if (jsonBytes(copy) > maxChars) {
+      delete copy.event.args;
+      delete copy.event.result;
+      copy.event.name = clip(copy.event.name, Math.max(32, Math.floor(fieldChars / 2)));
+    }
+  }
   if (jsonBytes(copy) > maxChars) {
     const points = Array.from(`[${event.event.type} event clipped by bridge payload budget] ${JSON.stringify(event.event)}`);
     const replacement: BridgeEvent = {
