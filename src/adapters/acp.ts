@@ -85,6 +85,7 @@ export class AcpWorker extends RpcWorker {
       if (this.protocolVersion === 2) {
         if (!result || typeof result.messageId !== 'string') throw new Error('Invalid ACP v2 prompt result');
         // v2 acceptance is insertion, not turn completion. Completion arrives as state_update.
+        // Silence cannot release uncertain native work for another prompt; callers can cancel.
         return;
       }
       this.finishTurn();
@@ -152,7 +153,8 @@ export class AcpWorker extends RpcWorker {
         const wasCancelling = this.cancelling;
         // Worker output is append-only. Delay v2 text until foreground completion so
         // whole-message replacements cannot duplicate or preserve superseded drafts.
-        for (const text of this.messages.values()) if (text) this.queue.push({ type: 'output', text });
+        // Redact assembled text so configured secrets split across chunks remain detectable.
+        for (const text of this.messages.values()) if (text) this.queue.push({ type: 'output', text: this.redactor.redact(text) });
         this.messages.clear(); this.messageChars = 0;
         this.finishTurn();
         if (update.stopReason === 'end_turn' || update.stopReason === undefined) this.queue.push({ type: 'completed', summary: 'ACP idle' });

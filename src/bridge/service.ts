@@ -645,6 +645,7 @@ export class BridgeService {
       worker = await this.provider(s.provider, s.model).create({
         model: s.model,
         resumeId: s.nativeId,
+        redactor: this.redactor,
       });
     } catch {
       throw new InstructionNotSubmittedError(

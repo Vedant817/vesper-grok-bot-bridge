@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { AcpWorker } from '../src/adapters/acp.js';
 import { probeAcp } from '../src/bridge/acp-discovery.js';
 import { StdioWire } from '../src/rpc.js';
 import type { RpcMessage, Wire } from '../src/rpc.js';
-import { classifyPermission } from '../src/safety.js';
+import { classifyPermission, Redactor } from '../src/safety.js';
 
 const deadline = () => AbortSignal.timeout(3000);
 const connect = async (cwd: string, fixture: string) => new StdioWire(process.execPath, [resolve(fixture)], cwd);
@@ -31,6 +31,36 @@ class V2Wire implements Wire {
 }
 
 describe('ACP v2 preview adapter', () => {
+  it.each(['chunks', 'whole message'])('redacts a secret in v2 %s before the final buffered flush', async mode => {
+    const secret = 'opaque-v2-owner-' + 'q'.repeat(100);
+    const wire = new V2Wire(), worker = new AcpWorker(async () => wire, { version: 2, redactor: new Redactor([secret]) });
+    try {
+      await worker.start(process.cwd(), 'task');
+      wire.update({ sessionUpdate: 'state_update', state: 'running' });
+      if (mode === 'chunks') {
+        for (const text of [secret.slice(0, 20), secret.slice(20)]) wire.update({ sessionUpdate: 'agent_message_chunk', messageId: 'message', content: { type: 'text', text } });
+      } else {
+        wire.update({ sessionUpdate: 'agent_message', messageId: 'message', content: [{ type: 'text', text: 'superseded draft' }] });
+        wire.update({ sessionUpdate: 'agent_message', messageId: 'message', content: [{ type: 'text', text: secret }] });
+      }
+      wire.update({ sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
+      expect(await worker.next(deadline())).toEqual({ type: 'output', text: '[REDACTED]' });
+    } finally { await worker.close(); }
+  });
+  it('does not release an accepted but unconfirmed v2 mutation for another prompt', async () => {
+    vi.useFakeTimers();
+    const wire = new V2Wire(), worker = new AcpWorker(async () => wire, { version: 2 });
+    try {
+      await worker.start(process.cwd(), 'task');
+      const prompt = wire.messages.find(message => message.method === 'session/prompt')!;
+      wire.onMessage?.({ id: prompt.id, result: { messageId: 'accepted' } });
+      await vi.advanceTimersByTimeAsync(600000);
+      await expect(worker.steer('replacement')).rejects.toThrow('already active');
+      await worker.cancel();
+      expect(wire.messages.some(message => message.method === 'session/cancel')).toBe(true);
+      expect(wire.messages.filter(message => message.method === 'session/prompt')).toHaveLength(1);
+    } finally { await worker.close(); vi.useRealTimers(); }
+  });
   it('does not silently upgrade a v1 request to v2', async () => {
     const wire = new V2Wire(), worker = new AcpWorker(async () => wire);
     try {

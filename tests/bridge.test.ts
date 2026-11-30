@@ -191,6 +191,26 @@ describe('portable session bridge', { timeout: 30000 }, () => {
     service = await BridgeService.create({ stateDirectory: join(base, 'state'), roots: [{ directory: repository, verify: { executable: process.execPath, args: ['-e', 'process.exit(0)'] } }] }, [provider]);
     expect((await service.resume(s.id, 'Fix the missing edge')).status).toBe('running'); expect(worker.starts).toBe(1);
   });
+  it('keeps owner-secret redaction in metadata from a reconstructed resumed worker', async () => {
+    const s = await service.start(input(repository));
+    worker.queue.push({ type: 'completed', summary: 'Done' });
+    await wait(() => service.read(s.id).status === 'awaiting_review');
+    await service.close();
+    const secret = 'opaque-resume-owner-' + 'q'.repeat(100);
+    provider.create = options => {
+      const resumed = new TestWorker();
+      resumed.start = async () => {
+        resumed.queue.push({ type: 'tool_call', id: 'resumed-metadata', name: 'command', status: 'completed', args: (options.redactor ?? new Redactor()).redact('x'.repeat(1980) + secret).slice(0, 2000) });
+      };
+      return resumed;
+    };
+    service = await BridgeService.create({ stateDirectory: join(base, 'state'), roots: [{ directory: repository, verify: { executable: process.execPath, args: [] } }] }, [provider], new Redactor([secret]));
+    await service.resume(s.id, 'Continue');
+    await wait(() => service.read(s.id).events.some(item => item.event.type === 'tool_call'));
+    const output = JSON.stringify(service.read(s.id));
+    expect(output).not.toContain(secret.slice(0, 12));
+    expect(output).toContain('[REDACTED]');
+  });
   it('imports only an explicitly enrolled linked worktree/native session', async () => {
     await service.close(); const linked = await createWorktree(repository, join(base, 'external-worktrees'));
     service = await BridgeService.create({ stateDirectory: join(base, 'state'), roots: [{ directory: repository, verify: { executable: process.execPath, args: ['-e', 'process.exit(0)'] } }], imports: [{ id: 'existing', provider: 'test', model: 'exact-model', nativeId: 'native-test', worktree: linked }, { id: 'alias', provider: 'test', model: 'exact-model', nativeId: 'native-test', worktree: linked }] }, [provider]);

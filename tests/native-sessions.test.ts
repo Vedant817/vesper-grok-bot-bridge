@@ -4,6 +4,8 @@ import { CodexWorker } from '../src/adapters/codex.js';
 import { ClaudeWorker } from '../src/adapters/claude.js';
 import { resolveExecutable } from '../src/bridge/provider.js';
 import type { RpcMessage, Wire } from '../src/rpc.js';
+import { StdioWire } from '../src/rpc.js';
+import { Redactor } from '../src/safety.js';
 import { mkdtemp, mkdir, symlink, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -20,6 +22,24 @@ class WireFixture implements Wire {
 }
 const signal = () => AbortSignal.timeout(1000);
 describe('portable native sessions', () => {
+  it.each(['assistant', 'user'])('fails closed if Claude %s metadata redaction throws on the real stdio transport', async type => {
+    class FailingRedactor extends Redactor { override json(): string { throw new Error('synthetic redaction failure'); } }
+    const script = `
+      const lines = require('node:readline').createInterface({ input: process.stdin });
+      const send = value => process.stdout.write(JSON.stringify(value) + '\\n');
+      lines.on('line', line => {
+        const m = JSON.parse(line);
+        if (m.type === 'control_request') send({ type: 'control_response', response: { request_id: m.request_id, subtype: 'success' } });
+        else if (m.type === 'user') send({ type: ${JSON.stringify(type)}, message: { content: [{ type: ${JSON.stringify(type === 'assistant' ? 'tool_use' : 'tool_result')}, id: 'tool', tool_use_id: 'tool', name: 'command', content: 'opaque owner value' }] } });
+      });
+    `;
+    const worker = new ClaudeWorker(async cwd => new StdioWire(process.execPath, ['-e', script], cwd), undefined, new FailingRedactor());
+    try {
+      await worker.start(process.cwd(), 'task');
+      await expect(worker.next(AbortSignal.timeout(3000))).rejects.toThrow('Invalid JSON-RPC frame');
+      await expect(worker.steer('replacement')).rejects.toThrow('closed');
+    } finally { await worker.close(); }
+  });
   it('rejects dangling directory symlinks instead of climbing past them', async () => {
     const fixture = await mkdtemp(join(tmpdir(), 'bridge-scope-regression-'));
     try {

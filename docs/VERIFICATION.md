@@ -1,5 +1,14 @@
 # Verification and remaining acceptance gates
 
+## Resume, ACP and page-boundary review follow-up: 2026-11-30
+
+- External review of `b90a443` identified the missing owner redactor during worker reconstruction and first-event page sizing that omitted array delimiters. Before the fixes, focused tests reproduced four failures: resumed metadata exposure, unredacted ACP v2 buffered text and both 999/1000-byte page stalls.
+- Resume creation now receives the shared redactor; paging includes array overhead; ACP v2 redacts assembled output after chunk/upsert buffering. All three worker creation paths (start, attach, resume) were inspected.
+- Focused bridge, payload, ACP, adapter, native-session/lifecycle and safety regression: **134 passed across seven files**. Additional whole-message, ten-minute accepted-turn and real stdio failure tests: **30 passed across two files**. These overlapping runs are not added together as a unique test count.
+- The stdio tests deliberately make the Claude redactor throw in assistant and user tool metadata. Both close safely without returning a raw block. Uncertain ACP work stays active until native state or explicit cancellation confirms its outcome; the history-gap flag retains its existing contract. See [review decisions](PR1_REVIEW.md#review-suggestions-verified-without-a-behavior-change).
+- Final local serial suite on this follow-up tree: **453 passed, 1 skipped, zero failures across 42 files**, in 275.94 seconds. Lint, architecture (63 source files, 220 relative edges, 12 modules, zero cycles), build and diff checks passed. Fresh hosted checks remain required for the pushed follow-up before merge. No live account, provider turn, startup registration or package publication is part of this check.
+- Redacted Gitleaks directory scans found no matches in source or docs. The tests scan reported two pre-existing redaction fixtures (`tests/core.test.ts` and `tests/provider-discovery.test.ts`); that unfiltered scan exits nonzero and is not reported as a clean full-tree scan.
+
 ## T3 completion redaction follow-up: 2026-11-30
 
 - External review of `59955c2` reproduced an owner-secret prefix leak in T3 completion summaries: item and fallback summary limits ran before the owner redactor. Three synthetic tests first failed for plain text, nested text and the non-array fallback.

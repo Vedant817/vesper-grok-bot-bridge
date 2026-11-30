@@ -12,7 +12,10 @@ Reviewed baseline: `origin/main...bb052d2` (the full integration branch, not jus
 | P1 | T3 receipt eviction forgot request IDs and could duplicate a still-running launch. | Refuse new launches at capacity while preserving existing replay identities; a 500-receipt test confirms no extra launch. |
 | P1 | T3 completion summaries clipped owner secrets before redaction. | External review follow-up passes the owner redactor through bridge and legacy T3 workers; three failing-then-passing synthetic tests cover item, nested and fallback summary budgets. |
 | P1 | Discovery, T3 error text and adapter timeline truncation could split an opaque owner secret before redaction. | Redact complete metadata before clipping. The application passes its redactor into native adapters; permission-policy evidence remains raw until classification. Synthetic long-secret tests cover the clipping boundary. |
+| P1 | Reconstructed workers after `agent_resume` missed the owner redactor. | Pass the same redactor used by start/attach into resume creation. A restart/resume regression first reproduced the clipped secret prefix, then passed after the fix. |
 | P2 | UTF-8/JSON-escaped oversized events could yield empty pages without an advancing cursor. | Clip by serialized byte size using code-point boundaries. Unicode, emoji, newline and escaped punctuation tests verify progress and the byte budget. |
+| P2 | Events just below the byte limit could still exceed it with array delimiters and stall paging. | Include the two-byte array overhead in the clipping decision. Exact 998/999/1000-byte events exercise the 1000-byte page boundary. |
+| P2 | ACP v2 buffered text did not use the configured adapter redactor at flush. | Redact final assembled messages, preserving split-secret detection and whole-message replacement semantics. Host/service streaming redaction remains in place. |
 | P2 | An ACP v2 initial idle snapshot could complete an unacknowledged prompt. | Require observed foreground activity before idle completion; early idle cannot authorize another prompt. |
 | P2 | Whole-message and tool-call upserts duplicated drafts or lost omitted metadata. | Buffer bounded v2 text by message ID until foreground completion and merge optional tool fields. V1 text streaming is unchanged; tool/plan activity still streams. |
 | P2 | ACP v2 resume could send a new instruction over running or pending native work. | Capture pre-response resume state and requests; refuse new prompts unless idle is confirmed with no pending native input. |
@@ -28,6 +31,12 @@ Reviewed baseline: `origin/main...bb052d2` (the full integration branch, not jus
 Red/green tests reproduced the permission, metadata, idle-state, version, selection, deduplication and byte-pagination failures. Separate disposable fault probes confirmed persistence failures do not replay T3 launches. Physical startup was not registered or tested by reboot; scheduler migration tests use a mocked scheduler and a temporary Startup directory. The WSF test executes the real script host and child process without changing OS features.
 
 Exact final counts and hosted commit results are recorded in [verification history](VERIFICATION.md) and the PR. Earlier green CI on `bb052d2` is the baseline, not evidence for later remediation commits. A successful source merge does not update the already published npm package, enroll accounts or alter an installed bridge.
+
+## Review suggestions verified without a behavior change
+
+- ACP v2 prompt acceptance is not completion. Releasing a silent accepted turn on a timer could overlap uncertain native work. The bridge exposes stalled-session warnings and explicit cancellation; cancellation closes an unresponsive native connection after its bounded grace period. A fake-clock regression advances ten minutes after acceptance, refuses a second prompt and confirms cancellation is sent once.
+- Claude messages arrive through JSON-parsing transports. BigInt and cyclic objects cannot arrive through JSON. Both stdio and socket transports catch handler exceptions and close the connection. Real stdio regressions force redaction failure in assistant and user tool metadata and verify closure with no raw fallback. Returning the raw block after redaction failure would disclose the data the redactor was meant to suppress.
+- Event-page `truncated` means the requested cursor predates retained history. `hasMore`/`nextCursor` describe forward pagination. A contract test covers a missing retained prefix and normal paging; inverting `truncated` would change that established meaning.
 
 ## Remaining acceptance boundaries
 

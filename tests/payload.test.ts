@@ -45,6 +45,22 @@ describe('host payload budgets', () => {
     expect(page.clippedEvents).toBe(1);
     expect(page.hasMore).toBe(false);
   });
+  it.each([998, 999, 1000])('advances when the first serialized event is %i bytes including page overhead', target => {
+    const first = event(7, '');
+    if (first.event.type !== 'output') throw new Error('output expected');
+    first.event.text = 'x'.repeat(target - Buffer.byteLength(JSON.stringify(first)));
+    expect(Buffer.byteLength(JSON.stringify(first))).toBe(target);
+    const page = boundEvents([first, event(8, 'next')], 0, { maxEvents: 1, maxChars: 1000 });
+    expect(page.events).toHaveLength(1);
+    expect(page.nextCursor).toBe(7);
+    expect(page.bytes).toBeLessThanOrEqual(1000);
+  });
+  it('uses truncated to report lost retained history, rather than ordinary paging', () => {
+    const events = [event(10, 'retained'), event(11, 'new')];
+    expect(boundEvents(events, 0, { maxEvents: 1, maxChars: 1000 }).truncated).toBe(true);
+    expect(boundEvents(events, 9, { maxEvents: 1, maxChars: 1000 }).truncated).toBe(false);
+    expect(boundEvents(events, 10, { maxEvents: 1, maxChars: 1000 }).truncated).toBe(false);
+  });
 
   it.each(['界', '😀', '\n', '"\\'])('advances through oversized serialized %j events within the byte budget', text => {
     const events = [event(7, text.repeat(5000)), event(8, 'next')];

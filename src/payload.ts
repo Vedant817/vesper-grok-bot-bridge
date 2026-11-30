@@ -93,7 +93,7 @@ export function boundEvents(events: readonly BridgeEvent[], cursor: number, budg
     if (selected.length >= maxEvents) { hasMore = true; break; }
     let event = after[index];
     let size = jsonBytes(event);
-    if (size > maxChars && selected.length === 0) {
+    if (bytes + size > maxChars && selected.length === 0) {
       event = clipEvent(event, Math.max(256, maxChars - 200));
       size = jsonBytes(event);
       clippedEvents++;
@@ -106,6 +106,7 @@ export function boundEvents(events: readonly BridgeEvent[], cursor: number, budg
     events: selected,
     hasMore,
     ...(hasMore && selected.length ? { nextCursor: selected.at(-1)!.cursor } : {}),
+    // Reports a gap in retained history, independently of ordinary forward paging.
     truncated: cursor < (events[0]?.cursor ?? 1) - 1,
     bytes,
     clippedEvents,
