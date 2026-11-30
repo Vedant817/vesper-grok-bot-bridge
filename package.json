@@ -36,6 +36,7 @@
     "dev": "tsx watch src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:package": "node scripts/test-package-install.mjs",
     "arch:check": "node scripts/check-architecture.mjs",
     "lint": "tsc --noEmit && tsc -p tsconfig.test.json",
     "check": "npm run lint && npm run arch:check && npm test && npm run build",

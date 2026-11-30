@@ -1,6 +1,6 @@
 # Grok Bot templates: publisher sources
 
-Community members add a Bot from Grok Bot Marketplace or a genuine shared template link. They do not install a template with npm or need this source-kit archive. Marketplace placement and a public share link are separate from building files locally. No published link is configured in this repository yet.
+Community members add a Bot from Grok Bot Marketplace or a genuine shared template link. They do not install a template with npm or need this source-kit archive. Marketplace placement and a public share link are separate from building files locally. The documented shared links are [Vesper — T3](https://x.ai/bot/H2br1687IFJlyapDHroic) and [Vesper — CLI](https://x.ai/bot/BuUvKwDGbSoqwNvNDreQk). For installation, start with [community setup](../docs/GETTING_STARTED.md); this page is for publishers.
 
 Maintain **two focused templates**:
 

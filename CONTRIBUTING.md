@@ -31,7 +31,7 @@ Ignored generated directories: `dist/` is compiler output; `node_modules/` conta
 
 ## Local workflow
 
-Requires Node.js 22+ (CI uses 24), npm and Git. Install locked dependencies with `npm ci`, then run:
+Requires Node.js 22+ (CI checks 22 and 24), npm and Git. Install locked dependencies with `npm ci`, then run:
 
 ```sh
 npm run lint
@@ -43,6 +43,8 @@ npm run build
 Use focused tests while implementing. The serial full gate avoids a known Windows headless native PTY concurrency issue. Tests use disposable repositories/protocol fixtures; they are not provider-account or reboot certification. Do not launch a real worker, install global clients, enroll accounts or change startup settings just to run repository tests.
 
 For packaging changes, build with `npm run pack:community`; verify archives, checksums, included files and local Markdown links. See [release instructions](docs/DISTRIBUTION.md). Keep generated archives, owner config, tokens, personal endpoints and logs out of Git. Prefer small semantic commits and independent review at feature checkpoints.
+
+For no-clone user installation acceptance, run `npm run test:package`. It tests a packed archive in a disposable installation, fixture session, failed/passing verification and retained evidence after restart. See [the remote test environment](docs/TEST_ENVIRONMENT.md) for the Windows/Linux CI matrix, cleanup effects and coverage limits.
 
 ## Adapter changes
 

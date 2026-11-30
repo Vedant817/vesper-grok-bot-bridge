@@ -2,6 +2,9 @@
 
 ## Users
 
+- [Start here: community setup without cloning](GETTING_STARTED.md): prerequisites, npm install, local/cloud connections, troubleshooting, updates and removal.
+- [Per-host bot connection instructions](CONNECTING_BOTS.md) and [tested connection matrix](CONNECTIONS_MATRIX.md).
+
 - [Choose T3 or standalone CLI supervision](ROUTES.md): two focused Bot templates and their different MCP connections.
 - [T3 setup](T3_CONNECT_QUICKSTART.md): existing T3 MCP, native OAuth, no bridge install.
 - [Standalone MCP setup](STANDALONE.md): install once, enroll repository/CLI, HTTPS gateway and OAuth.
@@ -12,6 +15,8 @@
 - [Status words and payload budgets](STATUS.md): route selection, uncertain mutations and bounded reads.
 
 ## Publishers and contributors
+
+- [Remote test environment](TEST_ENVIRONMENT.md): free standard GitHub runners, package acceptance, fixture labs, cleanup and coverage limits.
 
 - [Two Bot template sources](../community/README.md): profiles, roles, listing copy and publishing boundaries.
 - [Build and distribute](DISTRIBUTION.md): CLI archive, publisher source kit, hashes and release checklist.

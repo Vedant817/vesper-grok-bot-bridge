@@ -9,6 +9,8 @@ Hosted bots connect to the standalone route only through an owner-controlled pub
 
 ## Before connecting any bot
 
+Install the published runtime first: `npm install -g grok-bot-mcp-agent@0.1.2`. No clone or build is needed. If you are new to the terminal, use [community setup](GETTING_STARTED.md). The steps below are for the standalone route; T3 users follow [T3 setup](T3_CONNECT_QUICKSTART.md).
+
 1. Install Node.js 22+, Git and the worker CLI you intend to use.
 2. Install the bridge and enroll the repository:
    ```sh
@@ -155,7 +157,9 @@ Do not put provider credentials in this file. The launcher uses the bridge's own
 - Keep TLS at the owner ingress, not inside the bridge.
 - Pin/refresh tool snapshots and revoke connectors when no longer needed.
 
-## Connection lab
+## Connection lab (contributors)
+
+These commands require a source checkout and built `dist`; they are not user installation steps.
 
 Run:
 

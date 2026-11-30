@@ -10,9 +10,17 @@ See [persistent supervision and T3 Connect](SUPERVISION.md) for one-time OAuth e
 
 ## Managed installation (recommended)
 
+Community users: [install from npm without cloning](GETTING_STARTED.md). For an existing project:
+
+```sh
+npm install -g grok-bot-mcp-agent@0.1.2
+grok-agent-bridge setup --repository "C:/Code/my-project"
+grok-agent-bridge doctor
+```
+
 `setup` creates a per-user installation separate from the checkout, hardens its directory, stores a DPAPI-encrypted bearer token, installs MCP client entries, and starts a restart-safe local daemon.
 
-On a source checkout with Node.js 22+ and Git already installed, the one-time setup can also be run directly:
+**Contributors only:** on a source checkout with Node.js 22+ and Git installed, setup can also be run directly:
 
 ```sh
 npm ci
@@ -36,7 +44,7 @@ For Grok Bot's optional local-terminal route, enable its approved local executio
 
 ```sh
 npm pack
-npm install -g ./grok-bot-mcp-agent-0.1.0.tgz
+npm install -g ./grok-bot-mcp-agent-0.1.2.tgz
 grok-agent-bridge setup --repository /absolute/path/to/repo
 ```
 

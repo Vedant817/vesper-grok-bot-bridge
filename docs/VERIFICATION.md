@@ -1,5 +1,29 @@
 # Verification and remaining acceptance gates
 
+## Hosted community test environment checkpoint: 2026-11-30
+
+- Selected standard GitHub Actions runners for this public repository, using existing authenticated GitHub access. No external sandbox subscription or public bridge deployment was provisioned.
+- Added four serial regression jobs (Ubuntu/Windows, Node 22/24) and two independent community acceptance jobs (Ubuntu/Windows, Node 24), plus manual-dispatch support. The acceptance jobs also run the HTTP/SSE connection lab and ACP fixture conformance.
+- `npm run test:package` passed on Windows / Node v22.23.3, including a rerun after review fixes. All seven assertions groups passed: packed CLI, setup, discovery, fixture turn, failed verifier, passing evidence/finish and retained evidence after restart. Temporary daemon, managed home and exact user PATH entry were cleaned up.
+- `npm run connection:lab` passed all checks; `npm run conformance:providers` passed ACP v1/v2 fixture gates. Installed OpenCode failed discovery in this run; it is an informational real-provider result and not a fixture gate. No live model turn was submitted.
+- Type checks, architecture check, prepack build, script syntax, workflow YAML parsing and 117 local documentation links passed. Dependency audit reported zero vulnerabilities.
+- Independent read-only review identified concurrency-group collisions across fork branches and PATH cleanup skipped after shutdown failure. Both were fixed before publication: existing ref-scoped concurrency was retained, and PATH cleanup now runs in an independent finally block while potentially live state is retained.
+- Redacted Gitleaks scan of the 50 outgoing baseline commits found no leaks. This is scanner evidence, not a complete security certification.
+- Full local serial regression rerun: **402 passed, 1 skipped, 1 failed** across 40 files in 296.41 seconds. The sole failure remains `tests/managed-install.test.ts:177` (Windows logon trampoline expected exit 23, observed 1). The suite is not green.
+- A separate local `cscript` canary reproduced the startup limitation with `Can't find script engine "VBScript"`. Existing tests remain unchanged; no OS optional feature was installed to suppress that failure.
+- Hosted results are pending until the review branch runs. This checkpoint does not claim non-Windows, reboot, live-session survival, public OAuth UI or authenticated provider acceptance.
+
+## Community installation documentation checkpoint: 2026-11-30
+
+- Registry metadata confirmed `grok-bot-mcp-agent@0.1.2` exists with the `grok-agent-bridge` binary and Node `>=22` requirement.
+- Installed the published package into a disposable npm prefix without a Vesper source checkout. CLI help and the shipped `runtime-lock.json` were present. Initial installation omitted optional dependencies and lifecycle scripts; managed setup subsequently used its normal dependency installation.
+- Ran the published CLI's real `setup --repository ... --home ... --no-autostart --no-clients` against a disposable committed Git project containing a Node test and npm `check` script. Result: `enrollment.enrolled: true`, `enrollmentRequired: false`; `doctor` reported `healthy: true`, one enrolled root, credential `ok`, launcher `present`, autostart `disabled`. The sample check asserted addition results; no provider task was launched.
+- Stopped the temporary daemon successfully, removed its exact added user PATH entry and deleted its disposable package/project/managed home. No production bridge enrollment, client registration, account login, startup registration or public ingress was part of this smoke test.
+- Checked 111 local links and heading anchors across the nine installation/community guides; all resolved. `npm pack --dry-run --json` included the updated README and `docs/GETTING_STARTED.md`.
+- `npm run lint`, `npm run arch:check` (63 source files, 215 relative edges, 12 modules, zero cycles) and `npm run build` passed.
+- `npm test -- --no-file-parallelism --maxWorkers 1`: **402 passed, 1 skipped, 1 failed** across 40 files (243.39 seconds). The sole failure reproduced the previously recorded Windows logon-trampoline test at `tests/managed-install.test.ts:177`: expected exit code 23, observed 1. The full suite did not pass.
+- These are local Windows/package checks, not graphical installer, non-Windows startup, cloud OAuth UI, provider-turn or nontechnical usability-study acceptance. The documentation edits are local and have not been published to npm or GitHub.
+
 ## Provider conformance checkpoint: 2026-11-29
 
 - `npm run conformance:providers` passed. It created a disposable repo/state, ran the real bridge over MCP for ACP v1 and v2 fixtures, and probed installed CLIs read-only.
