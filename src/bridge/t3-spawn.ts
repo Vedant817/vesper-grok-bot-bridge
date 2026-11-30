@@ -75,6 +75,7 @@ const normalProvider = (value: string) => value.startsWith('t3:') ? value.slice(
 /** A launch has no idempotency key in T3. A prepared receipt is therefore never replayed. */
 export class T3Spawner {
   private tail: Promise<unknown> = Promise.resolve();
+  private draining = false;
   private constructor(
     private readonly config: T3BridgeConfig,
     private readonly file: string,
@@ -104,9 +105,17 @@ export class T3Spawner {
   }
 
   spawn(input: T3SpawnInput): Promise<T3SpawnResult> {
+    if (this.draining) {
+      return Promise.reject(fail('T3_SPAWN_UNAVAILABLE', 'Bridge is shutting down'));
+    }
     const operation = this.tail.then(() => this.spawnLocked(input));
     this.tail = operation.catch(() => {});
     return operation;
+  }
+
+  async close(): Promise<void> {
+    this.draining = true;
+    await this.tail;
   }
 
   private async withConnection<T>(work: (connection: ToolCaller) => Promise<T>): Promise<T> {
@@ -222,7 +231,8 @@ export class T3Spawner {
         record.threadId = launched.threadId;
         record.status = 'selection-unconfirmed';
         this.replace(record);
-        await this.persist();
+        // Prepared receipt is already durable on disk; never let a diagnostic update skip cleanup.
+        try { await this.persist(); } catch {}
         try {
           await connection.call('t3_thread_interrupt', { threadId: launched.threadId });
         } catch {

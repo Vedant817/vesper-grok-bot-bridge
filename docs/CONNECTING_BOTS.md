@@ -17,18 +17,20 @@ Install the published runtime first: `npm install -g grok-bot-mcp-agent@0.1.2`. 
    grok-agent-bridge setup --repository /absolute/path/to/repository
    grok-agent-bridge doctor
    ```
-3. For an ACP worker, enroll an exact provider:
+3. For an ACP worker, stop the daemon (because `provider add` refuses a running daemon), enroll an exact provider, and restart:
    ```sh
+   grok-agent-bridge stop
    grok-agent-bridge provider add --id opencode \
      --command /absolute/path/to/opencode \
-     --args '["acp"]' --acp-version 1
+     --args '["acp"]'
    grok-agent-bridge provider list
+   grok-agent-bridge start
    ```
-4. Verify locally before exposing anything:
+4. Verify locally before exposing anything (append `--home /path/to/managed-home` if you used a custom home):
    ```sh
-   grok-agent-bridge call agent_discover '{}' --home <managed-home>
-   grok-agent-bridge call agent_capabilities '{}' --home <managed-home>
+   grok-agent-bridge call agent_discover '{}'
    ```
+   On builds supporting transport profile v2 (post-`0.1.2`), you can also check `grok-agent-bridge call agent_capabilities '{}'`.
 5. Expose the remote MCP endpoint only after local discovery works.
 
 ### Expose the standalone endpoint

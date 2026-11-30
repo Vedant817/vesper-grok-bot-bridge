@@ -1,4 +1,4 @@
-import type { BridgeEvent, SessionSnapshot } from './bridge/types.js';
+import type { BridgeEvent, PendingRequest, SessionSnapshot } from './bridge/types.js';
 import type { WorkerEvent } from './contracts.js';
 import { capArray, clip } from './text.js';
 
@@ -34,6 +34,8 @@ export interface ReadBudget {
   maxChars: number;
   /** Optional event-type filter, for example tool_call, plan and usage. */
   types?: readonly string[];
+  /** Bytes already occupied by the enclosing response envelope (used by summary reads). */
+  reserveBytes?: number;
 }
 
 export interface BoundedEvents {
@@ -48,10 +50,11 @@ export interface BoundedEvents {
 function clipEvent(event: BridgeEvent, maxChars: number): BridgeEvent {
   const copy = { ...event, event: { ...event.event } } as BridgeEvent;
   const text = copy.event as Record<string, unknown>;
+  const textBudget = Math.max(64, maxChars - 120);
   const fieldChars = Math.max(64, Math.floor(maxChars / 4));
   for (const key of ['text', 'summary', 'question', 'error']) {
-    if (typeof text[key] === 'string' && text[key].length > maxChars) {
-      text[key] = `${(text[key] as string).slice(0, Math.max(0, maxChars - 1))}…`;
+    if (typeof text[key] === 'string' && text[key].length > textBudget) {
+      text[key] = `${(text[key] as string).slice(0, Math.max(0, textBudget - 1))}…`;
     }
   }
   for (const key of ['args', 'result', 'description', 'title']) {
@@ -84,6 +87,8 @@ function clipEvent(event: BridgeEvent, maxChars: number): BridgeEvent {
 export function boundEvents(events: readonly BridgeEvent[], cursor: number, budget: ReadBudget): BoundedEvents {
   const maxEvents = Math.max(1, Math.min(budget.maxEvents, 200));
   const maxChars = Math.max(1000, Math.min(budget.maxChars, 64000));
+  const reserve = Math.max(0, Math.min(budget.reserveBytes ?? 0, maxChars - 256));
+  const eventLimit = maxChars - reserve;
   const after = events.filter(event => event.cursor > cursor && (!budget.types?.length || budget.types.includes(event.event.type)));
   const selected: BridgeEvent[] = [];
   let bytes = 2;
@@ -93,12 +98,12 @@ export function boundEvents(events: readonly BridgeEvent[], cursor: number, budg
     if (selected.length >= maxEvents) { hasMore = true; break; }
     let event = after[index];
     let size = jsonBytes(event);
-    if (bytes + size > maxChars && selected.length === 0) {
-      event = clipEvent(event, Math.max(256, maxChars - 200));
+    if (bytes + size > eventLimit && selected.length === 0) {
+      event = clipEvent(event, Math.max(200, eventLimit - 2));
       size = jsonBytes(event);
       clippedEvents++;
     }
-    if (bytes + size + (selected.length ? 1 : 0) > maxChars) { hasMore = true; break; }
+    if (bytes + size + (selected.length ? 1 : 0) > eventLimit) { hasMore = true; break; }
     selected.push(event);
     bytes += size + (selected.length > 1 ? 1 : 0);
   }
@@ -224,5 +229,56 @@ export function compactEvent(event: WorkerEvent): WorkerEvent {
     ...rest,
     ...(rest.locations?.length ? { locations: rest.locations.slice(0, 10) } : {}),
   };
+}
+
+/** Bound pending requests for summary reads while preserving IDs and signaling detail: "full" when clipped. */
+export function compactPending(
+  pending: readonly PendingRequest[],
+  maxBytes: number,
+): { pending: PendingRequest[]; clipped: boolean; truncated: boolean } {
+  if (!pending.length || jsonBytes(pending) <= maxBytes) {
+    return { pending: [...pending], clipped: false, truncated: false };
+  }
+  const perItem = Math.max(40, Math.floor((maxBytes - 2) / pending.length) - 80);
+  const shrunk = pending.map((item): PendingRequest => {
+    const base = {
+      ...(item.requiresHuman ? { requiresHuman: true } : {}),
+      ...(item.reason ? { reason: clip(item.reason, Math.min(120, perItem)) } : {}),
+    };
+    if (item.type === 'question') {
+      return {
+        type: 'question',
+        id: item.id,
+        question: clip(item.question, perItem),
+        ...(item.options?.length ? { options: capArray(item.options, 5).map(opt => clip(opt, 40)) } : {}),
+        ...(item.allowCustomAnswer !== undefined ? { allowCustomAnswer: item.allowCustomAnswer } : {}),
+        ...base,
+      };
+    }
+    return {
+      type: 'permission',
+      id: item.id,
+      request: {
+        ...(item.request.executable ? { executable: clip(item.request.executable, 80) } : {}),
+        ...(item.request.command ? { command: clip(item.request.command, Math.min(160, perItem)) } : {}),
+        ...(item.request.cwd ? { cwd: clip(item.request.cwd, 200) } : {}),
+        ...(item.request.description ? { description: clip(item.request.description, perItem) } : {}),
+      },
+      ...base,
+    };
+  });
+  if (jsonBytes(shrunk) <= maxBytes) return { pending: shrunk, clipped: true, truncated: false };
+  const minimal = pending.map((item): PendingRequest => (
+    item.type === 'question'
+      ? { type: 'question', id: item.id, question: '…', ...(item.requiresHuman ? { requiresHuman: true } : {}) }
+      : { type: 'permission', id: item.id, request: {}, ...(item.requiresHuman ? { requiresHuman: true } : {}) }
+  ));
+  if (jsonBytes(minimal) <= maxBytes) return { pending: minimal, clipped: true, truncated: false };
+  const kept: PendingRequest[] = [];
+  for (const item of minimal) {
+    if (jsonBytes([...kept, item]) > maxBytes) break;
+    kept.push(item);
+  }
+  return { pending: kept, clipped: true, truncated: kept.length < minimal.length };
 }
 

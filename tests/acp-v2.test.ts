@@ -200,4 +200,36 @@ describe('ACP v2 preview adapter', () => {
       authentication: 'not_checked',
     });
   });
+
+  it('releases completed-turn tool entries across turns and evicts settled entries before enforcing the active cap', async () => {
+    const wire = new V2Wire(), worker = new AcpWorker(async () => wire, { version: 2 });
+    try {
+      await worker.start(process.cwd(), 'turn 1');
+      wire.update({ sessionUpdate: 'state_update', state: 'running' });
+      for (let i = 0; i < 150; i++) {
+        wire.update({ sessionUpdate: 'tool_call', toolCallId: `t1-${i}`, title: 'Read', kind: 'read', status: 'completed' });
+        await worker.next(deadline());
+      }
+      wire.update({ sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
+      expect((await worker.next(deadline())).type).toBe('completed');
+
+      await worker.steer('turn 2');
+      wire.update({ sessionUpdate: 'state_update', state: 'running' });
+      for (let i = 0; i < 205; i++) {
+        wire.update({ sessionUpdate: 'tool_call', toolCallId: `t2-${i}`, title: 'Read', kind: 'read', status: 'completed' });
+        await worker.next(deadline());
+      }
+      wire.update({ sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
+      expect((await worker.next(deadline())).type).toBe('completed');
+
+      await worker.steer('turn 3');
+      wire.update({ sessionUpdate: 'state_update', state: 'running' });
+      for (let i = 0; i < 200; i++) {
+        wire.update({ sessionUpdate: 'tool_call', toolCallId: `t3-${i}`, title: 'Run', kind: 'execute', status: 'in_progress' });
+        await worker.next(deadline());
+      }
+      wire.update({ sessionUpdate: 'tool_call', toolCallId: 't3-overflow', title: 'Run', kind: 'execute', status: 'in_progress' });
+      expect(await worker.next(deadline())).toMatchObject({ type: 'failed', error: expect.stringContaining('tool-call limit') });
+    } finally { await worker.close(); }
+  });
 });

@@ -29,6 +29,8 @@ grok-agent-bridge --help
 
 The first command downloads Vesper; `-g` makes its command available outside one project. The second should show bridge commands. Use a normal user terminal. If npm reports permissions problems, fix your user npm installation rather than running arbitrary scripts as administrator.
 
+> **Version note:** Published `grok-bot-mcp-agent@0.1.2` provides the core `agent_discover`, `agent_dispatch`, `agent_monitor`, `agent_wait`, `agent_read`, `agent_respond`, `agent_followup`, `agent_verify`, `agent_finish`, `agent_cancel`, `agent_resume` and `agent_attach` tools. Newer source-candidate tools and flags described elsewhere in this repository (`agent_capabilities`, `agent_timeline`, `agent_t3_projects`, `agent_t3_spawn`, `--acp-version`) require a newer release or building from source; use [the release distribution guide](DISTRIBUTION.md) if you need a pre-release archive.
+
 For a trusted publisher's runtime archive, use [archive installation](DISTRIBUTION.md#install-the-standalone-runtime). GitHub's **Code → Download ZIP** contains developer source, not the runtime installer. Even a runtime archive can need network access for dependencies during setup.
 
 ## 3. Choose your project

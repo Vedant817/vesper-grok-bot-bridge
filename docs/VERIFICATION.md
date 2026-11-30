@@ -1,5 +1,10 @@
 # Verification and remaining acceptance gates
 
+## CodeRabbit follow-up (ACP v2 tools, T3 drain/interrupt, summary pending budget, 0.1.2 docs): 2026-11-30
+
+- Addressed the actionable CodeRabbit findings on `cc3cbc1`: ACP v2 multi-turn tool map eviction/reset, `T3Spawner.close()` drain before daemon lease release, non-blocking diagnostic persistence before `t3_thread_interrupt` on selection mismatch, summary response budgeting including oversized `pending` requests (preserving IDs with `pendingClipped` and full retrieval via `detail: "full"`), and `0.1.2` alignment in `community/cli/PROFILE.md`, `docs/GETTING_STARTED.md` and `docs/CONNECTING_BOTS.md`.
+- Focused regression across ACP v2, T3 spawn, managed runtime, bridge, payload and bridge MCP: **96 passed across 6 files**. Full local serial suite: **468 passed, 1 skipped, zero failures across 42 files** in 337.48 seconds. `npm run lint`, `npm run arch:check` (63 source files, 220 relative edges, 12 modules, zero cycles) and `npm run build` passed. Fresh hosted checks remain required on the new head commit before merge.
+
 ## Transport, timeout, summary-budget and discovery ID follow-up: 2026-11-30
 
 - External review of `cc3cbc1` flagged four P2 issues: summary/timeline page budgets could convert oversized `tool_call` events into `output` events containing uncompacted tool arguments/results; `agent_t3_spawn` fell through to the generic 30-second MCP tool timeout despite its 60-second inner launch budget; idle session expiry and admission reaping could close an `/mcp` session during an active POST RPC; and `discover()` clipped enrolled import IDs at 200 characters, breaking `agent_attach` for valid 201-256 character IDs.

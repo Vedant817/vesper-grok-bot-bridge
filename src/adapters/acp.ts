@@ -94,7 +94,7 @@ export class AcpWorker extends RpcWorker {
       else this.queue.push({ type: 'failed', error: new Redactor().redact(`ACP stop reason: ${result.stopReason}`) });
     }).catch(error => { this.finishTurn(); this.queue.push({ type: 'failed', error: new Redactor().redact(String(error)) }); });
   }
-  private finishTurn(): void { this.active = false; this.foregroundStarted = false; this.cancelling = false; clearTimeout(this.cancelTimer); this.cancelTimer = undefined; this.resolveAllPending(); }
+  private finishTurn(): void { this.active = false; this.foregroundStarted = false; this.cancelling = false; clearTimeout(this.cancelTimer); this.cancelTimer = undefined; this.tools.clear(); this.resolveAllPending(); }
   protected request(message: RpcMessage): WorkerEvent | undefined | null {
     const p = message.params as any;
     if (message.method === 'elicitation/create') { this.rpc!.respond(message.id!, { action: 'decline' }); return null; }
@@ -230,7 +230,12 @@ export class AcpWorker extends RpcWorker {
     this.messages.set(id, next); this.messageChars = total;
   }
   private tool(update: any, id: string): void {
-    if (!this.tools.has(id) && this.tools.size >= 200) { this.failOutput('ACP v2 tool-call limit exceeded'); return; }
+    if (!this.tools.has(id) && this.tools.size >= 200) {
+      for (const [existingId, existing] of this.tools) {
+        if (['completed', 'failed', 'cancelled'].includes(existing.status)) { this.tools.delete(existingId); break; }
+      }
+      if (this.tools.size >= 200) { this.failOutput('ACP v2 tool-call limit exceeded'); return; }
+    }
     const event: ToolCallEvent = { ...(this.tools.get(id) ?? { type: 'tool_call', id, name: 'tool', kind: 'other', status: 'pending' }) };
     if (update.title !== undefined || update.name !== undefined) event.name = String(update.title ?? update.name ?? 'tool').slice(0, 200);
     if (update.kind !== undefined) event.kind = typeof update.kind === 'string' ? update.kind.slice(0, 80) : 'other';

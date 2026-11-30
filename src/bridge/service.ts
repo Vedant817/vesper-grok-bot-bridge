@@ -35,8 +35,10 @@ import {
   capArray,
   clip,
   compactEvent,
+  compactPending,
   compactSession,
   compactSessionView,
+  jsonBytes,
   PAYLOAD_LIMITS,
   type CatalogDetail,
   type ReadBudget,
@@ -67,6 +69,8 @@ type EventPage = {
   nextCursor?: number;
   payloadBytes?: number;
   clippedEvents?: number;
+  pendingClipped?: boolean;
+  pendingTruncated?: boolean;
 };
 type FullRead = SessionSnapshot & EventPage;
 type SummaryRead = ReturnType<typeof compactSessionView> & EventPage;
@@ -248,12 +252,56 @@ export class BridgeService {
     const visibleEvents = detail === "summary"
       ? s.events.map(event => ({ ...event, event: compactEvent(event.event) }))
       : s.events;
-    const bounded = budget
-      ? boundEvents(visibleEvents, cursor, budget)
-      : undefined;
+    let header: Record<string, unknown>;
+    let bounded: ReturnType<typeof boundEvents> | undefined;
+    if (detail === "full") {
+      header = s as unknown as Record<string, unknown>;
+      bounded = budget ? boundEvents(visibleEvents, cursor, budget) : undefined;
+    } else {
+      const summaryHeader = compactSessionView(s);
+      if (budget) {
+        const maxChars = Math.max(1000, Math.min(budget.maxChars, 64000));
+        const earliestCursor = s.events[0]?.cursor ?? s.cursor + 1;
+        const baseOverhead = jsonBytes({
+          ...summaryHeader,
+          pending: [],
+          pendingClipped: true,
+          pendingTruncated: true,
+          events: [],
+          earliestCursor,
+          truncated: false,
+          hasMore: true,
+          nextCursor: s.cursor + 1,
+          payloadBytes: maxChars,
+          clippedEvents: 1,
+        }) - 2;
+        const pendingBudget = Math.max(64, maxChars - baseOverhead - 256);
+        const compactedPending = compactPending(summaryHeader.pending, pendingBudget);
+        const fullHeader = {
+          ...summaryHeader,
+          pending: compactedPending.pending,
+          ...(compactedPending.clipped ? { pendingClipped: true } : {}),
+          ...(compactedPending.truncated ? { pendingTruncated: true } : {}),
+        };
+        const reserveBytes = jsonBytes({
+          ...fullHeader,
+          events: [],
+          earliestCursor,
+          truncated: false,
+          hasMore: true,
+          nextCursor: s.cursor + 1,
+          payloadBytes: maxChars,
+          clippedEvents: 1,
+        }) - 2;
+        header = fullHeader;
+        bounded = boundEvents(visibleEvents, cursor, { ...budget, reserveBytes });
+      } else {
+        header = summaryHeader;
+      }
+    }
     const events = bounded?.events ?? visibleEvents.filter((e) => e.cursor > cursor);
-    const page = {
-      ...(detail === "full" ? s : compactSessionView(s)),
+    const page: Record<string, unknown> = {
+      ...header,
       events,
       earliestCursor: s.events[0]?.cursor ?? s.cursor + 1,
       truncated: bounded?.truncated ?? cursor < (s.events[0]?.cursor ?? 1) - 1,
@@ -266,7 +314,11 @@ export class BridgeService {
           }
         : {}),
     };
-    return this.clean(page) as FullRead | SummaryRead;
+    const cleaned = this.clean(page);
+    if (detail === "summary" && bounded) {
+      (cleaned as { payloadBytes: number }).payloadBytes = jsonBytes(cleaned);
+    }
+    return cleaned as FullRead | SummaryRead;
   }
   monitor(options: { stallAfterMs?: number } = {}) {
     const stallAfterMs = options.stallAfterMs ?? this.config.stallAfterMs;

@@ -257,4 +257,17 @@ describe('portable session bridge', { timeout: 30000 }, () => {
     await expect(service.followup(s.id, 'Implement goal')).rejects.toThrow('identical');
     await service.followup(s.id, 'Fix the omitted case'); expect(service.read(s.id).evidence).toBeUndefined(); expect(service.read(s.id).turns).toBe(2);
   });
+  it('bounds summary responses including oversized pending requests while preserving IDs and full reads', async () => {
+    const s = await service.start(input(repository));
+    const largeQuestion = 'q'.repeat(16000);
+    worker.queue.push({ type: 'question', id: 'q-large', question: largeQuestion, options: ['yes', 'no'] });
+    await wait(() => service.read(s.id).pending.length === 1);
+    const summary = service.readView(s.id, 0, { maxEvents: 20, maxChars: 1000 }, 'summary');
+    expect(Buffer.byteLength(JSON.stringify(summary))).toBeLessThanOrEqual(1000);
+    expect(summary.payloadBytes).toBeLessThanOrEqual(1000);
+    expect(summary.pending.map(p => p.id)).toEqual(['q-large']);
+    expect(summary.pendingClipped).toBe(true);
+    const full = service.read(s.id);
+    expect(full.pending[0].type === 'question' && full.pending[0].question).toBe(largeQuestion);
+  });
 });

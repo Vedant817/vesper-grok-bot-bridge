@@ -203,7 +203,7 @@ export async function runManagedDaemon(paths: ManagedPaths, servicesOverride?: S
   } catch (error) { await startupError(paths, token, error); await releaseLease(); throw error; }
   let http: Awaited<ReturnType<typeof serveHttp>>;
   try { http = await serveHttp(services, token, 0); }
-  catch (error) { await services.bridge?.close(); await releaseLease(); await startupError(paths, token, error); throw error; }
+  catch (error) { await Promise.allSettled([services.bridge?.close(), services.t3?.close?.()]); await releaseLease(); await startupError(paths, token, error); throw error; }
   const receipt: ManagedReceipt = { url: http.url, pid: process.pid, instanceId: randomUUID(), startedAt: new Date().toISOString() };
   const pipe = pipePath(paths, receipt.instanceId);
   const accepted = new Set<string>(), acceptedOrder: string[] = [];
@@ -240,7 +240,7 @@ export async function runManagedDaemon(paths: ManagedPaths, servicesOverride?: S
       await remoteStartup;
       await tunnel?.close().catch(() => {});
       await remote?.close().catch(() => {});
-      await Promise.allSettled([http.close(), services!.bridge?.close(), new Promise<void>(resolve => { if (server.listening) server.close(() => resolve()); else resolve(); })]);
+      await Promise.allSettled([http.close(), services!.bridge?.close(), services!.t3?.close?.(), new Promise<void>(resolve => { if (server.listening) server.close(() => resolve()); else resolve(); })]);
       try { if ((await receiptAt(paths)).instanceId === receipt.instanceId) await unlink(paths.receipt); } catch {}
       if (process.platform !== 'win32') await unlink(pipe).catch(() => {});
       await releaseLease();

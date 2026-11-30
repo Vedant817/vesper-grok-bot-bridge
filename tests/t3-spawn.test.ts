@@ -188,4 +188,49 @@ describe('native T3 spawn receipts', () => {
     await expect(spawner.spawn(t3SpawnInputSchema.parse(input))).rejects.toThrow('[REDACTED]');
     await expect(spawner.spawn(t3SpawnInputSchema.parse(input))).rejects.not.toThrow(secret.slice(0, 80));
   });
+
+  it('drains in-flight spawns before close() resolves and rejects new spawns while draining', async () => {
+    let releaseLaunch!: () => void;
+    const launchGate = new Promise<void>(resolve => { releaseLaunch = resolve; });
+    let launchEntered!: () => void;
+    const entered = new Promise<void>(resolve => { launchEntered = resolve; });
+    const state: FakeState = { calls: [] };
+    base = await mkdtemp(join(tmpdir(), 't3-spawn-'));
+    const spawner = await T3Spawner.create({ projectId: 'p1' }, base, async () => ({
+      async call(name: string, args: Record<string, unknown>): Promise<any> {
+        state.calls.push({ name, args });
+        if (name === 't3_project_list') return { projects: [{ id: 'p1', title: 'Project 1' }] };
+        if (name === 'orchestrator_capabilities') return { providers: [{ providerInstanceId: 'codex', canRunChildTask: true, models: [{ id: 'model-1' }] }] };
+        if (name === 't3_thread_launch') { launchEntered(); await launchGate; return { threadId: 'thread-drain', projectId: 'p1', status: 'running', modelSelection: { instanceId: 'codex', model: 'model-1' } }; }
+        return {};
+      },
+      async close() {},
+    }));
+    const inFlight = spawner.spawn(t3SpawnInputSchema.parse(input));
+    await entered;
+    let drained = false;
+    const closing = spawner.close().then(() => { drained = true; });
+    await expect(spawner.spawn(t3SpawnInputSchema.parse({ ...input, requestId: 'after-drain' }))).rejects.toThrow('T3_SPAWN_UNAVAILABLE');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(drained).toBe(false);
+    releaseLaunch();
+    await expect(inFlight).resolves.toMatchObject({ threadId: 'thread-drain' });
+    await closing;
+    expect(drained).toBe(true);
+    expect(JSON.parse(await readFile(join(base, 't3-spawns.json'), 'utf8')).receipts[0]).toMatchObject({ state: 'complete', threadId: 'thread-drain' });
+  });
+
+  it('attempts t3_thread_interrupt on selection mismatch even if the pre-interrupt diagnostic persist fails', async () => {
+    const state: FakeState = { calls: [], launch: () => ({ threadId: 'thread-wrong', projectId: 'p2', status: 'running' }) };
+    const { spawner } = await create(state);
+    let persistCalls = 0;
+    const originalPersist = (spawner as any).persist.bind(spawner);
+    (spawner as any).persist = async () => {
+      persistCalls++;
+      if (persistCalls === 2) throw new Error('synthetic disk error');
+      return originalPersist();
+    };
+    await expect(spawner.spawn(t3SpawnInputSchema.parse(input))).rejects.toThrow('T3_SPAWN_SELECTION_MISMATCH');
+    expect(state.calls.some(call => call.name === 't3_thread_interrupt')).toBe(true);
+  });
 });

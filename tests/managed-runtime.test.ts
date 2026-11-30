@@ -223,4 +223,29 @@ describe('managed private runtime and restart-safe MCP proxy', { timeout: 60000 
       await expect(pending).resolves.toMatchObject({ instanceId: winner.receipt.instanceId });
     } finally { await winner?.close(); await pending?.catch(() => {}); await rm(isolated, { recursive: true, force: true }); }
   });
+
+  it('waits for services.t3.close() before releasing the daemon lease', async () => {
+    const isolated = await mkdtemp(join(tmpdir(), 'bridge-t3-drain-')), drainPaths = managedPaths(isolated);
+    await ensureCredential(drainPaths);
+    let releaseDrain!: () => void;
+    const drainGate = new Promise<void>(resolve => { releaseDrain = resolve; });
+    let closedT3 = false;
+    const t3 = { close: async () => { await drainGate; closedT3 = true; } } as any;
+    const active = await runManagedDaemon(drainPaths, { repository: directory, redactor: new Redactor(), t3 });
+    try {
+      let closingDone = false;
+      const closing = active.close().then(() => { closingDone = true; });
+      await new Promise(resolve => setTimeout(resolve, 30));
+      expect(closingDone).toBe(false);
+      await expect(access(join(drainPaths.home, 'daemon-owner.json'))).resolves.toBeUndefined();
+      releaseDrain();
+      await closing;
+      expect(closedT3).toBe(true);
+      await expect(access(join(drainPaths.home, 'daemon-owner.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      releaseDrain?.();
+      await active.close();
+      await rm(isolated, { recursive: true, force: true });
+    }
+  });
 });
