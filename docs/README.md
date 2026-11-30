@@ -16,6 +16,8 @@
 
 ## Publishers and contributors
 
+- [PR 1 review and corrections](PR1_REVIEW.md): confirmed defects, regression coverage and remaining acceptance boundaries.
+
 - [Remote test environment](TEST_ENVIRONMENT.md): free standard GitHub runners, package acceptance, fixture labs, cleanup and coverage limits.
 
 - [Two Bot template sources](../community/README.md): profiles, roles, listing copy and publishing boundaries.

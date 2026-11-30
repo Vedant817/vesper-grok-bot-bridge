@@ -6,7 +6,7 @@ import { ClaudeWorker } from '../src/adapters/claude.js';
 import { T3Worker } from '../src/adapters/t3.js';
 import { Rpc, AsyncQueue, StdioWire, childEnvironment, type Wire, type RpcMessage } from '../src/rpc.js';
 import { GrokReasoner } from '../src/grok.js';
-import { Redactor } from '../src/safety.js';
+import { classifyPermission, Redactor } from '../src/safety.js';
 import { orderTasks } from '../src/task-graph.js';
 
 class TestWire implements Wire {
@@ -38,6 +38,31 @@ describe('RPC lifecycle', () => {
   });
 });
 describe('ACP', () => {
+  it('redacts opaque owner values before bounding timeline metadata', async () => {
+    const wire = new TestWire(m => m.method === 'initialize' ? { protocolVersion: 1 } : m.method === 'session/new' ? { sessionId: 's' } : undefined);
+    const secret = 'opaque-owner-' + 'z'.repeat(2500);
+    const worker = new AcpWorker(async () => wire, { redactor: new Redactor([secret]) });
+    try {
+      await worker.start(process.cwd(), 'task');
+      wire.emit({ method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'tool_call', toolCallId: 'call', title: secret, rawInput: { value: secret } } } });
+      const event = await worker.next(deadline());
+      expect(JSON.stringify(event)).not.toContain(secret.slice(0, 80));
+      expect(JSON.stringify(event)).toContain('[REDACTED]');
+    } finally { await worker.close(); }
+  });
+  it('retains structured permission evidence when a benign title is present', async () => {
+    const wire = new TestWire(m => m.method === 'initialize' ? { protocolVersion: 1 } : m.method === 'session/new' ? { sessionId: 's' } : undefined);
+    const worker = new AcpWorker(async () => wire);
+    try {
+      await worker.start(process.cwd(), 'task');
+      wire.emit({ id: 'read-secret', method: 'session/request_permission', params: { sessionId: 's', title: 'Inspect configuration', toolCall: { kind: 'read', rawInput: { path: '.env' }, locations: [{ path: '.env' }] }, options: [{ optionId: 'yes', kind: 'allow_once' }] } });
+      const event = await worker.next(deadline());
+      expect(event.type).toBe('permission');
+      if (event.type !== 'permission') throw new Error('permission missing');
+      expect(classifyPermission(event.request, process.cwd()).risk).toBe('blocked');
+      expect(event.request.description).toContain('.env');
+    } finally { await worker.close(); }
+  });
   it('converts malformed prompt results to failure events', async () => {
     const wire = new TestWire(m => m.method === 'initialize' ? { protocolVersion: 1 } : m.method === 'session/new' ? { sessionId: 's' } : null);
     const worker = new AcpWorker(async () => wire);

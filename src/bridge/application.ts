@@ -27,7 +27,7 @@ export async function bridgeApplication(input: unknown): Promise<Services & { br
   const bridge = await BridgeService.create(config, providers, redactor);
   try {
     const router = await TaskRouter.create(bridge, config.stateDirectory);
-    const spawner = t3 ? await T3Spawner.create(t3, config.stateDirectory) : undefined;
+    const spawner = t3 ? await T3Spawner.create(t3, config.stateDirectory, undefined, redactor) : undefined;
     return { repository: config.roots[0].directory, redactor, bridge, router, ...(spawner ? { t3: spawner } : {}) };
   } catch (error) { await bridge.close(); throw error; }
 }

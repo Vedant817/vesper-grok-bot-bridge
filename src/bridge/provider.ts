@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Worker } from '../contracts.js';
+import type { Redactor } from '../safety.js';
 import { StdioWire, Rpc, childEnvironment } from '../rpc.js';
 import { CodexWorker } from '../adapters/codex.js';
 import { AcpWorker } from '../adapters/acp.js';
@@ -14,7 +15,7 @@ import { probeAcp, type AcpDiscovery } from './acp-discovery.js';
 export interface Provider {
   id: string; label: string; models: string[]; available: boolean; reason?: string;
   protocol?: 'acp' | 'codex' | 'claude'; acp?: AcpDiscovery; acpVersion?: 1 | 2;
-  create(options: { model: string; resumeId?: string }): Worker;
+  create(options: { model: string; resumeId?: string; redactor?: Redactor }): Worker;
 }
 /** Owner-controlled configuration; never accepted as an MCP tool argument. */
 export interface ProviderOverride { executable: string; args?: string[]; models?: string[]; env?: Record<string, string>; protocol?: 'acp' | 'codex' | 'claude'; authMethodId?: string; acpVersion?: 1 | 2 }
@@ -94,9 +95,9 @@ export async function discoverProviders(overrides: Record<string, ProviderOverri
     const nativeModelProtocol = id === 'codex' ? protocol === 'codex' : id === 'opencode' ? protocol === 'acp' : id === 'claude' && protocol === 'claude';
     const models = override?.models ?? (override?.args || !nativeModelProtocol ? [] : await modelsFor(id, launch, override?.env));
     return { id, label, models, available: true, protocol, ...(acp ? { acp } : {}), ...(protocol === 'acp' ? { acpVersion } : {}),
-      create(options: { model: string; resumeId?: string }): Worker {
+      create(options: { model: string; resumeId?: string; redactor?: Redactor }): Worker {
         if (!options.model.trim() || (models.length && !models.includes(options.model))) throw new Error('Requested model unavailable');
-        if (protocol === 'claude') return new ClaudeWorker(async cwd => new StdioWire(launch.executable, [...launch.args, ...args, '--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'default', '--permission-prompt-tool', 'stdio', '--model', options.model, ...(options.resumeId ? ['--resume', options.resumeId] : [])], cwd, override?.env), options.resumeId);
+        if (protocol === 'claude') return new ClaudeWorker(async cwd => new StdioWire(launch.executable, [...launch.args, ...args, '--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'default', '--permission-prompt-tool', 'stdio', '--model', options.model, ...(options.resumeId ? ['--resume', options.resumeId] : [])], cwd, override?.env), options.resumeId, options.redactor);
         const connect = async (cwd: string) => new StdioWire(launch.executable, [...launch.args, ...args], cwd, override?.env);
         return protocol === 'codex' ? new CodexWorker(connect, options) : new AcpWorker(connect, { ...options, authMethodId: override?.authMethodId ?? (id === 'grok-build' ? 'cached_token' : undefined), version: acpVersion });
       }

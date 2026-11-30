@@ -65,7 +65,7 @@ An absent runtime receipt does not prove that the daemon stopped: setup also che
 
 Client registration is conservative: Codex, Claude, and OpenCode are registered only when the bridge entry is absent. An existing entry that points somewhere else is reported as `existing-entry-differs` instead of being overwritten. OpenCode JSONC comments and unrelated providers are preserved.
 
-Autostart uses a hidden VBS trampoline behind a per-installation scheduled task, with the current-user Startup folder as a fallback. It never requests elevation.
+The current source candidate uses a hidden WSF container selecting JScript explicitly behind a per-installation scheduled task, with the current-user Startup folder as a fallback. It never requests elevation. Owned legacy VBS startup files migrate when the owner next enables startup or runs setup; foreign files are preserved. Published npm `0.1.2` still uses VBS until a new package is released. See [ADR-0008](adr/0008-windows-script-host-startup.md).
 
 Security boundaries:
 

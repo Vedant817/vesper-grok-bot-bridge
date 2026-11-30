@@ -148,6 +148,78 @@ integrations:
     last_reviewed: 2026-11-29
     limitations: No live xAI account execution in this audit.
 
+  - id: mattpocock-skills
+    integration_type: copied-development-skills
+    source:
+      repository: https://github.com/mattpocock/skills
+      revision: 255351f0a1d3a3a1b6fcf87200c1110f5e8c5777
+    license: MIT
+    notice: .agents/skills/THIRD_PARTY_NOTICES.md
+    local:
+      modules: []
+      files:
+        - .agents/skills/improve-codebase-architecture/
+        - .agents/skills/codebase-design/
+        - .agents/skills/setup-matt-pocock-skills/
+        - .agents/skills/domain-modeling/
+        - .agents/skills/tdd/
+        - .agents/skills/diagnosing-bugs/
+    runtime_dependencies: []
+    integration:
+      mode: copied-skill-guidance
+      copied_code: Development skill sources and supporting scripts pinned in skills-lock.json.
+    update_strategy: Review pinned upstream changes, preserve notices and refresh skill hashes before updating.
+    last_reviewed: 2026-11-30
+
+  - id: wshobson-skills
+    integration_type: copied-development-skills
+    source:
+      repository: https://github.com/wshobson/agents
+      revision: c96b5f6552dba32e4492307493ee613581430715
+    license: MIT
+    notice: .agents/skills/THIRD_PARTY_NOTICES.md
+    local:
+      modules: []
+      files:
+        - .agents/skills/architecture-patterns/
+        - .agents/skills/architecture-decision-records/
+        - .agents/skills/monorepo-management/
+    runtime_dependencies: []
+    integration:
+      mode: copied-skill-guidance
+      copied_code: Development skill sources and supporting scripts pinned in skills-lock.json.
+    update_strategy: Review pinned upstream changes, preserve notices and refresh skill hashes before updating.
+    last_reviewed: 2026-11-30
+
+  - id: superpowers-skills
+    integration_type: copied-development-skills
+    source:
+      repository: https://github.com/obra/superpowers
+      revision: 22f0b463e7a5e579904dd6211a520321035526f7
+    license: MIT
+    notice: .agents/skills/THIRD_PARTY_NOTICES.md
+    local:
+      modules: []
+      files:
+        - .agents/skills/brainstorming/
+        - .agents/skills/writing-plans/
+        - .agents/skills/executing-plans/
+        - .agents/skills/test-driven-development/
+        - .agents/skills/systematic-debugging/
+        - .agents/skills/requesting-code-review/
+        - .agents/skills/receiving-code-review/
+        - .agents/skills/verification-before-completion/
+        - .agents/skills/using-git-worktrees/
+        - .agents/skills/subagent-driven-development/
+        - .agents/skills/finishing-a-development-branch/
+        - .agents/skills/writing-skills/
+    runtime_dependencies: []
+    integration:
+      mode: copied-skill-guidance
+      copied_code: Development skill sources and supporting scripts pinned in skills-lock.json.
+    update_strategy: Review pinned upstream changes, preserve notices and refresh skill hashes before updating.
+    last_reviewed: 2026-11-30
+
 dependencies:
   runtime:
     - name: '@modelcontextprotocol/sdk'

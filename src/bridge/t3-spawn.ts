@@ -6,6 +6,7 @@ import type { ToolCaller } from '../adapters/mcp.js';
 import { t3Thread } from '../adapters/mcp.js';
 import { connectT3Bridge, type T3BridgeConfig } from './t3-provider.js';
 import { clip, PAYLOAD_LIMITS } from '../payload.js';
+import { Redactor } from '../safety.js';
 
 export const t3SpawnInputSchema = z.object({
   projectId: z.string().trim().min(1).max(PAYLOAD_LIMITS.identifierChars),
@@ -79,9 +80,10 @@ export class T3Spawner {
     private readonly file: string,
     private state: Store,
     private readonly connect: T3Connector,
+    private readonly redactor: Redactor,
   ) {}
 
-  static async create(config: T3BridgeConfig, stateDirectory: string, connect: T3Connector = defaultConnector): Promise<T3Spawner> {
+  static async create(config: T3BridgeConfig, stateDirectory: string, connect: T3Connector = defaultConnector, redactor = new Redactor()): Promise<T3Spawner> {
     await mkdir(stateDirectory, { recursive: true });
     const file = join(stateDirectory, 't3-spawns.json');
     let state: Store = { version: 1, receipts: [] };
@@ -90,7 +92,11 @@ export class T3Spawner {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Invalid T3 spawn receipt state; inspect it before spawning');
     }
-    return new T3Spawner(config, file, state, connect);
+    return new T3Spawner(config, file, state, connect, redactor);
+  }
+
+  private safe(value: unknown, max: number): string {
+    return clip(this.redactor.redact(String(value ?? '')), max);
   }
 
   projects(limit: number = PAYLOAD_LIMITS.projectList): Promise<T3ProjectList> {
@@ -105,7 +111,7 @@ export class T3Spawner {
 
   private async withConnection<T>(work: (connection: ToolCaller) => Promise<T>): Promise<T> {
     const connection = await this.connect(this.config).catch(error => {
-      throw fail('T3_SPAWN_UNAVAILABLE', `T3 connection unavailable (${clip(error instanceof Error ? error.message : error, 240)})`);
+      throw fail('T3_SPAWN_UNAVAILABLE', `T3 connection unavailable (${this.safe(error instanceof Error ? error.message : error, 240)})`);
     });
     try {
       return await work(connection);
@@ -114,21 +120,25 @@ export class T3Spawner {
     }
   }
 
-  private async projectsOn(connection: ToolCaller, limit: number): Promise<T3ProjectList> {
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new Error('Invalid project limit');
+  private async projectCatalog(connection: ToolCaller): Promise<T3Project[]> {
     let raw: any;
     try {
       raw = await connection.call('t3_project_list', {});
     } catch (error) {
-      throw fail('T3_PROJECT_LIST_UNAVAILABLE', clip(error instanceof Error ? error.message : error, 300));
+      throw fail('T3_PROJECT_LIST_UNAVAILABLE', this.safe(error instanceof Error ? error.message : error, 300));
     }
     const values = Array.isArray(raw?.projects) ? raw.projects : Array.isArray(raw) ? raw : [];
-    const projects = values.map((project: any) => {
+    return values.map((project: any) => {
       const id = project?.id ?? project?.projectId;
-      return typeof id === 'string' && id
-        ? { id: clip(id, PAYLOAD_LIMITS.identifierChars), title: clip(project?.title ?? project?.name ?? id, PAYLOAD_LIMITS.projectTitleChars) }
+      return typeof id === 'string' && id && id.length <= PAYLOAD_LIMITS.identifierChars
+        ? { id, title: this.safe(project?.title ?? project?.name ?? id, PAYLOAD_LIMITS.projectTitleChars) }
         : undefined;
     }).filter((project: T3Project | undefined): project is T3Project => !!project);
+  }
+
+  private async projectsOn(connection: ToolCaller, limit: number): Promise<T3ProjectList> {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new Error('Invalid project limit');
+    const projects = await this.projectCatalog(connection);
     return { projects: projects.slice(0, limit), total: projects.length, truncated: projects.length > limit };
   }
 
@@ -137,7 +147,7 @@ export class T3Spawner {
     try {
       raw = await connection.call('orchestrator_capabilities', {});
     } catch (error) {
-      throw fail('T3_PROVIDER_CATALOG_UNAVAILABLE', clip(error instanceof Error ? error.message : error, 300));
+      throw fail('T3_PROVIDER_CATALOG_UNAVAILABLE', this.safe(error instanceof Error ? error.message : error, 300));
     }
     const providers = Array.isArray(raw?.providers) ? raw.providers : [];
     const selected = providers.find((entry: any) =>
@@ -166,8 +176,8 @@ export class T3Spawner {
     }
 
     return this.withConnection(async connection => {
-      const projects = await this.projectsOn(connection, 200);
-      if (!projects.projects.some(project => project.id === value.projectId)) {
+      const projects = await this.projectCatalog(connection);
+      if (!projects.some(project => project.id === value.projectId)) {
         throw fail('T3_PROJECT_NOT_FOUND', `No exact T3 project ${clip(value.projectId, 120)}`);
       }
       await this.providerOn(connection, provider, value.model);
@@ -198,23 +208,32 @@ export class T3Spawner {
             : { type: 'root' },
         });
       } catch (error) {
-        throw fail('T3_SPAWN_UNCERTAIN', `receipt ${record.receiptId} may have reached T3; inspect threads before retrying. Do not replay this request. (${clip(error instanceof Error ? error.message : error, 300)})`);
+        throw fail('T3_SPAWN_UNCERTAIN', `receipt ${record.receiptId} may have reached T3; inspect threads before retrying. Do not replay this request. (${this.safe(error instanceof Error ? error.message : error, 300)})`);
       }
 
       let launched: z.infer<typeof t3Thread>;
       try {
         launched = t3Thread.parse(raw);
+        z.object({ threadId: z.string().min(1).max(PAYLOAD_LIMITS.identifierChars), runId: z.string().max(PAYLOAD_LIMITS.identifierChars).nullable().optional(), status: z.string().max(100).nullable() }).parse(launched);
       } catch {
         throw fail('T3_SPAWN_UNCERTAIN', `receipt ${record.receiptId} returned an unreadable launch result; inspect T3 threads before retrying`);
       }
-      if (launched.modelSelection && (launched.modelSelection.instanceId !== provider || launched.modelSelection.model !== value.model)) {
-        await connection.call('t3_thread_interrupt', { threadId: launched.threadId }).catch(() => {});
+      if (launched.projectId !== value.projectId || !launched.modelSelection || launched.modelSelection.instanceId !== provider || launched.modelSelection.model !== value.model) {
+        record.threadId = launched.threadId;
+        record.status = 'selection-unconfirmed';
+        this.replace(record);
+        await this.persist();
+        try {
+          await connection.call('t3_thread_interrupt', { threadId: launched.threadId });
+        } catch {
+          throw fail('T3_SPAWN_UNCERTAIN', `receipt ${record.receiptId} returned an unconfirmed project/provider/model and interruption was not confirmed; inspect thread ${launched.threadId}. Do not replay this request.`);
+        }
         record.state = 'rejected';
         record.threadId = launched.threadId;
         record.status = 'selection-mismatch';
         this.replace(record);
         await this.persist();
-        throw fail('T3_SPAWN_SELECTION_MISMATCH', `T3 launched ${launched.threadId} with a different provider/model; it was interrupted. Use a new requestId.`);
+        throw fail('T3_SPAWN_SELECTION_MISMATCH', `T3 launched ${launched.threadId} without confirming the exact project/provider/model; an interrupt request succeeded. Inspect the thread before starting replacement work.`);
       }
       record.state = 'complete';
       record.threadId = launched.threadId;
@@ -242,12 +261,7 @@ export class T3Spawner {
 
   private remember(record: StoredReceipt) {
     if (this.state.receipts.length >= 500) {
-      const removable = this.state.receipts
-        .map((item, index) => ({ item, index }))
-        .filter(({ item }) => item.state !== 'prepared')
-        .sort((a, b) => a.item.at.localeCompare(b.item.at))[0];
-      if (!removable) throw fail('T3_SPAWN_RECEIPT_CAPACITY', 'receipt store is full of uncertain launches; inspect T3 before spawning more');
-      this.state.receipts.splice(removable.index, 1);
+      throw fail('T3_SPAWN_RECEIPT_CAPACITY', 'receipt store is full; retain request IDs and reconcile T3 before owner-managed archival');
     }
     this.state.receipts.push(record);
   }

@@ -46,6 +46,17 @@ describe('host payload budgets', () => {
     expect(page.hasMore).toBe(false);
   });
 
+  it.each(['界', '😀', '\n', '"\\'])('advances through oversized serialized %j events within the byte budget', text => {
+    const events = [event(7, text.repeat(5000)), event(8, 'next')];
+    const page = boundEvents(events, 0, { maxEvents: 1, maxChars: 1000 });
+    expect(page.events).toHaveLength(1);
+    expect(page.events[0].cursor).toBe(7);
+    expect(page.nextCursor).toBe(7);
+    expect(Buffer.byteLength(JSON.stringify(page.events))).toBeLessThanOrEqual(1000);
+    const next = boundEvents(events, page.nextCursor!, { maxEvents: 1, maxChars: 1000 });
+    expect(next.events[0].cursor).toBe(8);
+  });
+
   it('clips an oversized structured event instead of returning an empty page', () => {
     const permission: BridgeEvent = { cursor: 9, event: { type: 'permission', id: 'p', request: { command: 'x'.repeat(4000), description: 'y'.repeat(4000) } } };
     const page = boundEvents([permission], 0, { maxEvents: 1, maxChars: 1000 });

@@ -60,14 +60,22 @@ function clipEvent(event: BridgeEvent, maxChars: number): BridgeEvent {
     }
   }
   if (jsonBytes(copy) > maxChars) {
-    const serialized = JSON.stringify(event.event);
-    return {
+    const points = Array.from(`[${event.event.type} event clipped by bridge payload budget] ${JSON.stringify(event.event)}`);
+    const replacement: BridgeEvent = {
       ...event,
-      event: {
-        type: 'output',
-        text: clip(`[${event.event.type} event clipped by bridge payload budget] ${serialized}`, Math.max(256, maxChars - 64)),
-      },
-    } as BridgeEvent;
+      event: { type: 'output', text: '' },
+    };
+    // Budget serialized UTF-8 bytes, including JSON escapes, rather than JS chars.
+    // Search code points so clipping cannot split a surrogate pair.
+    let low = 0, high = points.length;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      replacement.event = { type: 'output', text: points.slice(0, middle).join('') + '…' };
+      if (jsonBytes(replacement) <= maxChars) low = middle;
+      else high = middle - 1;
+    }
+    replacement.event = { type: 'output', text: points.slice(0, low).join('') + '…' };
+    return replacement;
   }
   return copy;
 }

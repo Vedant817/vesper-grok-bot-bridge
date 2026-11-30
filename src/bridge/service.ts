@@ -176,8 +176,10 @@ export class BridgeService {
     }
   }
   discover(detail: CatalogDetail = "full") {
+    // Exact owner secrets must be removed before truncation can split them.
+    const providers = this.providers.map(({ create: _create, ...metadata }) => this.clean(metadata));
     return this.clean(
-      this.providers.map(
+      providers.map(
         ({ id, label, models, available, reason, protocol, acp, acpVersion }) => ({
           id,
           label: clip(label, PAYLOAD_LIMITS.catalogLabelChars),
@@ -204,7 +206,7 @@ export class BridgeService {
               }
             : {}),
           imports: capArray(
-            this.config.imports.filter((i) => i.provider === id),
+            this.clean(this.config.imports.filter((i) => i.provider === id)),
             PAYLOAD_LIMITS.catalogImportsPerProvider,
           ).map((i) => ({
             id: clip(i.id, PAYLOAD_LIMITS.identifierChars),
@@ -381,7 +383,7 @@ export class BridgeService {
       try {
         if (live.abort.signal.aborted || this.closed)
           return this.public(snapshot);
-        const worker = await provider.create({ model: input.model });
+        const worker = await provider.create({ model: input.model, redactor: this.redactor });
         if (live.abort.signal.aborted || this.closed) {
           await worker.close();
           return this.public(snapshot);
@@ -483,6 +485,7 @@ export class BridgeService {
         const worker = provider.create({
           model: imported.model,
           resumeId: imported.nativeId,
+          redactor: this.redactor,
         });
         live.worker = worker;
         await worker.start(cwd, task);

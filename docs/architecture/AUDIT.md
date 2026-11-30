@@ -136,3 +136,7 @@ npm pack --dry-run
 ```
 
 Results are recorded in [docs/VERIFICATION.md](../VERIFICATION.md). The full suite is run at the end of the slice.
+
+## Post-baseline review corrections (2026-11-30 source candidate)
+
+The architecture checker now parses TypeScript imports/exports (including static-string dynamic imports and import types), rejects relative imports outside `src` before building the graph, and enforces the runtime-evidence dependency direction. Earlier baseline counts remain historical. See the PR review record for current acceptance and remaining live-system limits.

@@ -9,6 +9,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
+import ts from 'typescript';
 
 const root = resolve('.');
 const srcRoot = join(root, 'src');
@@ -80,10 +81,25 @@ for (const integration of upstream?.integrations ?? []) {
 const graph = new Map(files.map(file => [relativeFile(file), new Set()]));
 for (const file of files) {
   const source = await readFile(file, 'utf8');
-  for (const match of source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
-    let target = resolve(dirname(file), match[1]).replace(/\.js$/, '.ts');
+  const imports = [];
+  const syntax = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  function visit(node) {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])) imports.push(node.arguments[0].text);
+    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal)) imports.push(node.argument.literal.text);
+    ts.forEachChild(node, visit);
+  }
+  visit(syntax);
+  for (const specifier of imports) {
+    if (!specifier.startsWith('.')) continue;
+    const target = resolve(dirname(file), specifier).replace(/\.js$/, '.ts');
+    const targetPath = relativeFile(target);
+    if (!targetPath.startsWith('src/')) {
+      failures.push(`Source imports non-source path: ${relativeFile(file)} -> ${targetPath}`);
+      continue;
+    }
     if (!files.includes(target)) continue;
-    graph.get(relativeFile(file)).add(relativeFile(target));
+    graph.get(relativeFile(file)).add(targetPath);
   }
 }
 
@@ -127,13 +143,13 @@ for (const [file, dependencies] of graph) {
 }
 
 // 3. Core and provider adapters must not depend on application layers.
-const coreModules = new Set(['core-contracts']);
 const adapterModule = 'provider-adapters';
 for (const [file, dependencies] of graph) {
   const owner = moduleOf(file);
   for (const dependency of dependencies) {
     const target = moduleOf(dependency);
     if (owner === 'core-contracts' && target !== 'core-contracts') failures.push(`Core boundary violated: ${file} -> ${dependency} (${target})`);
+    if (owner === 'runtime-evidence' && !['core-contracts', 'runtime-evidence'].includes(target)) failures.push(`Runtime evidence boundary violated: ${file} -> ${dependency} (${target})`);
     if (owner === adapterModule && !['core-contracts', adapterModule].includes(target)) failures.push(`Adapter boundary violated: ${file} -> ${dependency} (${target})`);
   }
 }
@@ -144,11 +160,6 @@ for (const [file, dependencies] of graph) {
   for (const dependency of dependencies) {
     if (['managed-runtime', 'remote-access', 'cli-entrypoints'].includes(moduleOf(dependency))) failures.push(`Bridge/MCP boundary violated: ${file} -> ${dependency}`);
   }
-}
-
-// 5. No source import of tests or dist.
-for (const [file, dependencies] of graph) for (const dependency of dependencies) {
-  if (dependency.startsWith('tests/') || dependency.startsWith('dist/')) failures.push(`Source imports non-source path: ${file} -> ${dependency}`);
 }
 
 const moduleCounts = new Map();

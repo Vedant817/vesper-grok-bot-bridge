@@ -10,7 +10,7 @@ import { managedPaths } from '../src/managed/paths.js';
 import { acquireSetupLock, cliShim, enrollManagedRepository, inferVerifier, launcherSource } from '../src/managed/install.js';
 import { git } from '../src/worktree.js';
 import { parseManagedOptions } from '../src/managed/cli.js';
-import { daemonVbs, encodeVbs, startupScript, startupTaskName, autostartStatus, removeAutostart } from '../src/managed/startup.js';
+import { daemonVbs, daemonWsf, encodeVbs, startupScript, startupTaskName, autostartStatus, removeAutostart } from '../src/managed/startup.js';
 import { mergeOpenCodeConfig } from '../src/managed/clients.js';
 import { ensureCredential, hardenHome, readCredential } from '../src/managed/credentials.js';
 import { powershellEnvironment, powershellPath, powershellScript } from '../src/managed/powershell.js';
@@ -62,7 +62,7 @@ describe('managed installation contracts', () => {
     expect(script).toContain('-Hidden'); expect(script).toContain('-RestartCount 3');
     expect(script).toContain('-ExecutionTimeLimit ([TimeSpan]::Zero)');
     expect(script).toContain("user''s bridge"); expect(script).not.toContain('credential.bin');
-    expect(script).toContain('wscript.exe'); expect(script).toContain('daemon.vbs');
+    expect(script).toContain('wscript.exe'); expect(script).toContain('daemon.wsf');
   });
   it('runs the daemon through a hidden VBS trampoline rather than a visible console', () => {
     const paths = managedPaths(join(tmpdir(), "user's bridge"));
@@ -170,10 +170,11 @@ describe('managed installation contracts', () => {
     expect(await readFile(paths.config, 'utf8')).toBe(previous);
     expect(await readFile(owner, 'utf8')).toBe(raw);
   }, 20000);
-  it.runIf(process.platform === 'win32')('propagates a failed daemon exit through the real Windows logon trampoline', async () => {
-    const home = await temporary(), paths = managedPaths(home), script = join(home, 'daemon.vbs');
+  it.runIf(process.platform === 'win32')('propagates a failed daemon exit through the real Windows logon trampoline with a Unicode quoted path', async () => {
+    const home = join(await temporary(), "José -- tools & owner's bridge"), paths = managedPaths(home), script = join(home, 'daemon.wsf');
+    await mkdir(home);
     await writeFile(paths.launcher, 'process.exit(23);');
-    await writeFile(script, encodeVbs(daemonVbs(paths)));
+    await writeFile(script, encodeVbs(daemonWsf(paths)));
     await expect(promisify(execFile)(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cscript.exe'), ['//B', '//NoLogo', script], { windowsHide: true, timeout: 15000 })).rejects.toMatchObject({ code: 23 });
   }, 20000);
 });

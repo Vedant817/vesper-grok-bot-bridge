@@ -18,7 +18,7 @@ export class CodexWorker extends RpcWorker {
   private early: RpcMessage[] = [];
   private fileChanges = new Map<string, any[]>();
   private turnError?: unknown;
-  constructor(connect: (cwd: string) => Promise<Wire>, private readonly options: { model?: string; resumeId?: string } = {}) { super(connect, false); }
+  constructor(connect: (cwd: string) => Promise<Wire>, private readonly options: { model?: string; resumeId?: string; redactor?: Redactor } = {}) { super(connect, false, options.redactor); }
   get nativeSessionId(): string | undefined { return this.thread; }
   async start(cwd: string, task: string): Promise<void> {
     const rpc = await this.open(cwd);
@@ -85,7 +85,7 @@ export class CodexWorker extends RpcWorker {
       this.fileChanges.set(p.item.id, p.item.changes);
     }
     if ((message.method === 'item/started' || message.method === 'item/completed') && typeof p.item?.id === 'string') {
-      const item = p.item, done = message.method === 'item/completed';
+      const item = this.metadata(p.item), done = message.method === 'item/completed';
       if (item.type === 'commandExecution') {
         const status = !done ? 'in_progress' : Number.isFinite(item.exitCode) && item.exitCode !== 0 ? 'failed' : statusOf(item.status ?? 'completed');
         this.queue.push({ type: 'tool_call', id: item.id, name: 'command', kind: 'command', status, ...(brief(item.command, 2000) ? { args: brief(item.command, 2000) } : {}), ...(brief(item.aggregatedOutput, 4000) ? { result: brief(item.aggregatedOutput, 4000) } : {}) });
@@ -101,7 +101,8 @@ export class CodexWorker extends RpcWorker {
       }
     }
     if (message.method === 'turn/plan/updated') {
-      const raw = p.plan ?? p.entries ?? p.update?.plan ?? p.update?.entries;
+      const source = p.plan ?? p.entries ?? p.update?.plan ?? p.update?.entries;
+      const raw = source === undefined ? undefined : this.metadata(source);
       const entries = Array.isArray(raw) ? raw.slice(0, 50).map((entry: any) => ({ content: String(entry?.content ?? entry?.step ?? entry?.title ?? '').slice(0, 1000), ...(typeof entry?.status === 'string' ? { status: entry.status.slice(0, 40) } : {}), ...(typeof entry?.priority === 'string' ? { priority: entry.priority.slice(0, 40) } : {}) })).filter((entry: any) => entry.content) : [];
       if (entries.length) this.queue.push({ type: 'plan', entries });
     }

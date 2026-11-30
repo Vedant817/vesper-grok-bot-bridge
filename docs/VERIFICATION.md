@@ -1,5 +1,15 @@
 # Verification and remaining acceptance gates
 
+## Full PR review remediation checkpoint: 2026-11-30
+
+- Reviewed the full `origin/main...bb052d2` integration diff with independent adapter/transport, session/T3/payload and installation/governance reviews, followed by primary-agent reproduction and integration. See [PR1_REVIEW.md](PR1_REVIEW.md) for findings and scope.
+- Corrected ACP permission evidence, v2 snapshot/upsert/resume/version handling, pre-clipping redaction, T3 launch identity/uncertainty/deduplication and durable bounds, byte-safe event paging, architecture enforcement and Windows startup migration. The source candidate uses WSF/JScript rather than requiring optional VBScript; physical reboot acceptance is still separate.
+- Regression tests first reproduced the permission, clipping, protocol-version, paging, selection and receipt failures. Focused ACP/adapter/T3/startup/architecture verification passed 56 tests across five files after the final protocol guard.
+- Final local serial suite on the completed remediation tree: **440 passed, 1 skipped, zero failures across 42 files** in 267.45 seconds. This includes the real Windows WSF exit-code/Unicode test; the old missing-VBScript failure is resolved in the source candidate.
+- `npm run lint`, `npm run arch:check` (63 files, 218 relative edges, 12 modules, zero cycles), `npm run build` and dependency audit passed; the audit found zero vulnerabilities. Gitleaks directory scans of source and docs reported no leaks. Review/ADR/notice documentation links resolve.
+- The packed CLI acceptance test and both HTTP/SSE/ACP fixture labs passed locally during remediation. Fresh hosted checks on the final pushed commit remain required before merge; earlier `bb052d2` checks are not substituted for them.
+- Verified and preserved MIT notices for the three copied skill packs at their pinned revisions; updated `UPSTREAM.yaml`. No package was published, OS optional feature enabled, or owner startup registration changed during verification.
+
 ## Hosted community test environment checkpoint: 2026-11-30
 
 - Selected standard GitHub Actions runners for this public repository, using existing authenticated GitHub access. No external sandbox subscription or public bridge deployment was provisioned.

@@ -20,7 +20,7 @@ export class ClaudeWorker implements Worker {
   private cancelling = false;
   private closed = false;
   private cwd = '';
-  constructor(private readonly connect: (cwd: string) => Promise<Wire>, private readonly resumeId?: string) {}
+  constructor(private readonly connect: (cwd: string) => Promise<Wire>, private readonly resumeId?: string, private readonly redactor = new Redactor()) {}
   get nativeSessionId(): string | undefined { return this.session; }
   private send(frame: unknown): void { if (!this.wire || this.closed) throw new Error('Claude connection closed'); this.wire.send(frame as RpcMessage); }
   async start(cwd: string, task: string): Promise<void> {
@@ -71,7 +71,8 @@ export class ClaudeWorker implements Worker {
         this.queue.push({ type: 'permission', id: m.request_id, request: { ...(scoped ? { cwd: this.cwd } : {}), command: r.tool_name === 'Bash' ? r.input?.command : undefined, description: JSON.stringify({ tool: r.tool_name, input: r.input, scopeEvidence: scoped ? 'Bound to worktree' : 'Missing or outside-worktree file path' }) } });
       }
     }
-    if (m.type === 'assistant' && !m.parent_tool_use_id) for (const c of m.message?.content ?? []) {
+    if (m.type === 'assistant' && !m.parent_tool_use_id) for (const raw of m.message?.content ?? []) {
+      const c = ['tool_use', 'tool_result'].includes(raw.type) ? JSON.parse(this.redactor.json(raw)) : raw;
       if (c.type === 'text' && typeof c.text === 'string') this.queue.push({ type: 'output', text: c.text });
       if (c.type === 'tool_use' && typeof c.id === 'string' && typeof c.name === 'string') {
         if (this.toolNames.size >= 200) this.toolNames.delete(this.toolNames.keys().next().value!);
@@ -79,7 +80,8 @@ export class ClaudeWorker implements Worker {
         this.queue.push({ type: 'tool_call', id: c.id, name: c.name.slice(0, 200), kind: 'tool', status: 'in_progress', ...(brief(c.input, 2000) ? { args: brief(c.input, 2000) } : {}) });
       }
     }
-    if (m.type === 'user') for (const c of m.message?.content ?? []) {
+    if (m.type === 'user') for (const raw of m.message?.content ?? []) {
+      const c = ['tool_use', 'tool_result'].includes(raw.type) ? JSON.parse(this.redactor.json(raw)) : raw;
       if (c.type === 'tool_result' && typeof c.tool_use_id === 'string') this.queue.push({ type: 'tool_call', id: c.tool_use_id, name: (typeof c.name === 'string' ? c.name : this.toolNames.get(c.tool_use_id) ?? 'tool').slice(0, 200), kind: 'tool', status: c.is_error ? 'failed' : 'completed', ...(brief(c.content, 4000) ? { result: brief(c.content, 4000) } : {}) });
     }
     if (m.type === 'result' && this.active) {

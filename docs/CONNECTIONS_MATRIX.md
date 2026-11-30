@@ -89,3 +89,7 @@ The bridge is an MCP **host** for local clients and an MCP **server** for bots. 
 - ACP v2 subagent/background/terminal replay is not fully normalized yet.
 - Session-host persistence and resumable edge streaming remain Phase 3/4 work.
 - “Every past and future version” is unprovable; the release gate is the version matrix plus conformance run, not a universal claim.
+
+## ACP v2 preview review limits
+
+The reviewed source candidate buffers v2 message text by message ID until an observed foreground transition returns to idle, so whole-message upserts replace earlier drafts correctly. Tool and plan activity still streams. Buffered text is bounded to 65,536 characters and 200 messages; overflow fails explicitly. Resume accepts only a confirmed idle snapshot without pending native input; running, requires-action, unknown or absent resume state is refused before submitting a new prompt. V1 streaming remains unchanged. These candidate changes are not an assertion that published npm `0.1.2` has been updated.

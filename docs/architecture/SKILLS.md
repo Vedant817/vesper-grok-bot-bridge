@@ -39,5 +39,5 @@ These encode this repository's actual boundaries, commands and prohibited practi
 ## Notes
 
 - The third-party skill files remain under their original skill names and are tracked by `skills-lock.json`.
-- License/attribution terms for the copied skill packs should be reviewed before redistributing them outside this repository; the lockfile records the exact source revisions.
+- MIT licenses were verified at the three pinned source revisions. Preserve [the upstream notices](../../.agents/skills/THIRD_PARTY_NOTICES.md) when redistributing copied skills; `UPSTREAM.yaml` records the sources and `skills-lock.json` records per-skill revisions.
 - Do not import unrelated skills from these large packs merely because they are available.

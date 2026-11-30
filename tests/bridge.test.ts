@@ -68,6 +68,19 @@ describe('portable session bridge', { timeout: 30000 }, () => {
     expect(JSON.stringify(catalog)).not.toContain(secret);
     expect(catalog[0].acp?.agentInfo?.name).toContain('[REDACTED]');
   });
+  it('redacts opaque secrets before catalog text is clipped', async () => {
+    await service.close();
+    const secret = 'owner-credential-' + 's'.repeat(260);
+    provider.label = 'Provider ' + secret;
+    provider.reason = 'Reason ' + secret;
+    provider.acp = { protocolVersion: 1, agentInfo: { name: secret }, capabilities: { loadSession: true }, authMethods: [{ id: 'auth', name: secret }], authentication: 'not_checked' };
+    service = await BridgeService.create({ stateDirectory: join(base, 'state'), roots: [{ directory: repository, verify: { executable: process.execPath, args: [] } }] }, [provider], new Redactor([secret]));
+    for (const detail of ['compact', 'full'] as const) {
+      const serialized = JSON.stringify(service.discover(detail));
+      expect(serialized).not.toContain(secret.slice(0, 80));
+      expect(serialized).toContain('[REDACTED]');
+    }
+  });
   it('isolates work and deduplicates concurrent start IDs, rejects mismatches and model substitution', async () => {
     const [a, b] = await Promise.all([service.start(input(repository)), service.start(input(repository))]);
     expect(a.id).toBe(b.id); expect(worker.starts).toBe(1); expect(a.cwd).not.toBe(repository);
