@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
 import { T3Worker } from '../src/adapters/t3.js';
+import { Redactor } from '../src/safety.js';
 
 it('pins the launched T3 provider/model and refuses a silently substituted selection', async () => {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
@@ -48,6 +49,30 @@ it('bounds a large T3 completion summary', async () => {
   if (event.type !== 'completed') throw new Error('completed missing');
   expect(event.summary.length).toBeLessThanOrEqual(12000);
   expect(event.summary).toContain('omitted by bridge payload budget');
+});
+
+it.each(['text', 'nested', 'fallback'])('redacts owner secrets before the T3 %s completion budget', async shape => {
+  const secret = 'opaque-owner-credential-' + 'q'.repeat(80);
+  const text = 'x'.repeat(shape === 'fallback' ? 11960 : 1980) + secret;
+  const items = shape === 'fallback' ? { text } : [{ type: 'assistant', ...(shape === 'nested' ? { message: { text } } : { text }) }];
+  const worker = new T3Worker({
+    async call(name): Promise<any> {
+      if (name === 't3_thread_launch') return { threadId: 'thread', status: 'running' };
+      if (name === 't3_thread_read') return { thread: { worktreePath: process.cwd() }, items };
+      if (name === 't3_pending_request_list') return { requestIds: [] };
+      if (name === 't3_thread_wait') return { status: 'completed' };
+      throw new Error('Unexpected call');
+    }, async close() {},
+  }, 'project', undefined, undefined, new Redactor([secret]));
+  try {
+    await worker.start(process.cwd(), 'task');
+    const event = await worker.next(AbortSignal.timeout(2000));
+    expect(event.type).toBe('completed');
+    if (event.type !== 'completed') throw new Error('completion missing');
+    expect(event.summary).not.toContain(secret.slice(0, 12));
+    expect(event.summary).toContain('[REDACTED]');
+    expect(event.summary.length).toBeLessThanOrEqual(12000);
+  } finally { await worker.close(); }
 });
 
 it('recognizes questions that arrive during a T3 wait instead of misclassifying runtime approval', async () => {

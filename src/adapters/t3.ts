@@ -5,9 +5,12 @@ import type { Worker, WorkerEvent } from '../contracts.js';
 import { git } from '../worktree.js';
 import { t3Thread, type ToolCaller } from './mcp.js';
 import { clip } from '../text.js';
+import { Redactor } from '../safety.js';
 
 /** T3 completion items can be large; keep a bounded, line-oriented summary. */
-function summarizeT3Items(items: unknown, maxChars = 12000): string {
+function summarizeT3Items(rawItems: unknown, redactor: Redactor, maxChars = 12000): string {
+  // Redact whole values before either budget can split an exact owner secret.
+  const items: unknown = JSON.parse(redactor.json(rawItems ?? []));
   if (!Array.isArray(items)) return clip(JSON.stringify(items ?? []), maxChars);
   const lines = items.map((item: any) => {
     const kind = String(item?.type ?? item?.role ?? 'item');
@@ -16,7 +19,8 @@ function summarizeT3Items(items: unknown, maxChars = 12000): string {
   });
   let output = '', omitted = 0;
   for (let index = 0; index < lines.length; index++) {
-    if (output.length + lines[index].length + 1 > maxChars) { omitted = lines.length - index; break; }
+    const footerBudget = index < lines.length - 1 ? `\n[${lines.length} item(s) omitted by bridge payload budget]`.length : 0;
+    if (output.length + lines[index].length + 1 + footerBudget > maxChars) { omitted = lines.length - index; break; }
     output += `${output ? '\n' : ''}${lines[index]}`;
   }
   return omitted ? `${output}\n[${omitted} item(s) omitted by bridge payload budget]` : output;
@@ -30,7 +34,7 @@ export class T3Worker implements Worker {
   private events: WorkerEvent[] = [];
   private terminal = false;
   private stopped = false;
-  constructor(private readonly mcp: ToolCaller, private readonly projectId: string, private readonly title = 'Supervised task', private readonly selection?: { instanceId: string; model: string; resumeId?: string }) {}
+  constructor(private readonly mcp: ToolCaller, private readonly projectId: string, private readonly title = 'Supervised task', private readonly selection?: { instanceId: string; model: string; resumeId?: string }, private readonly redactor = new Redactor()) {}
   get nativeSessionId(): string | undefined { return this.thread; }
   async start(cwd: string, task: string): Promise<void> {
     const branch = await git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']).catch(() => '');
@@ -84,7 +88,7 @@ export class T3Worker implements Worker {
       if (state.status === 'completed' && !this.terminal) {
         this.terminal = true;
         const read = await this.mcp.call('t3_thread_read', { threadId: this.thread, limit: 20, maxCharsPerItem: 3000 }, signal);
-        return { type: 'completed', summary: summarizeT3Items(read.items) };
+        return { type: 'completed', summary: summarizeT3Items(read.items, this.redactor) };
       }
       if (['failed', 'cancelled', 'interrupted', 'rolled_back'].includes(state.status)) return { type: 'failed', error: `T3 ${state.status}` };
       await delay(100, undefined, { signal });

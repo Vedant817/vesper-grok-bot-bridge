@@ -1,5 +1,12 @@
 # Verification and remaining acceptance gates
 
+## T3 completion redaction follow-up: 2026-11-30
+
+- External review of `59955c2` reproduced an owner-secret prefix leak in T3 completion summaries: item and fallback summary limits ran before the owner redactor. Three synthetic tests first failed for plain text, nested text and the non-array fallback.
+- The T3 worker now redacts complete items before either summary budget. The bridge provider factory and legacy composition root pass the owner redactor through; the legacy root also supplies the existing ACP/Codex redactor options. The omission footer is included in the total summary budget.
+- Focused T3 selection/spawn, legacy application and native adapter regression: **44 passed across four files**. Lint, architecture (63 files, 220 edges, 12 modules, zero cycles), build and diff checks passed.
+- The prior 440-pass full-suite result belongs to the previous remediation tree. Fresh hosted full-suite results are required for the follow-up commit; no live accounts or credentials were used in the reproduction.
+
 ## Full PR review remediation checkpoint: 2026-11-30
 
 - Reviewed the full `origin/main...bb052d2` integration diff with independent adapter/transport, session/T3/payload and installation/governance reviews, followed by primary-agent reproduction and integration. See [PR1_REVIEW.md](PR1_REVIEW.md) for findings and scope.

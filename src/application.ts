@@ -46,12 +46,12 @@ export async function application(config: Config, reasonerOverride?: Reasoner): 
       const command = config.worker;
       const stdio = async (path: string) => new StdioWire(command!.executable, command!.args, path, command!.env);
       switch (config.adapter) {
-        case 'acp': worker = new AcpWorker(stdio); break;
-        case 'codex': worker = new CodexWorker(config.endpoint ? async () => SocketWire.connect(config.endpoint!) : stdio); break;
+        case 'acp': worker = new AcpWorker(stdio, { redactor }); break;
+        case 'codex': worker = new CodexWorker(config.endpoint ? async () => SocketWire.connect(config.endpoint!) : stdio, { redactor }); break;
         case 'pty': worker = new PtyWorker(command!.executable, command!.args, redactor, command!.env); break;
         case 't3-mcp': {
           const endpoint = config.endpoint ?? (await discoverT3()).endpoint;
-          worker = new T3Worker(await McpConnection.connect(endpoint, process.env.T3_BEARER_TOKEN ?? '', config.legacyEndpoint), config.projectId!); break;
+          worker = new T3Worker(await McpConnection.connect(endpoint, process.env.T3_BEARER_TOKEN ?? '', config.legacyEndpoint), config.projectId!, undefined, undefined, redactor); break;
         }
       }
       const memory = new Memory(join(directory, 'cold'), redactor);
